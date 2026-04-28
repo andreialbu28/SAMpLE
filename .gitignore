@@ -1,1 +1,15 @@
 venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+
+# SystemC simulation output
+*.vcd
+
+# OS
+.DS_Store
+Thumbs.db
