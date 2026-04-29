@@ -16,25 +16,20 @@ RUN DEBIAN_FRONTEND=noninteractive \
     git \
     python3 \
     python3-pip \
-    python3-venv \
     zip \
     sudo
 
 # Install Python dependencies
 COPY config/requirements.txt /config/requirements.txt
-
-RUN python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install -r /config/requirements.txt
+RUN pip3 install --break-system-packages -r /config/requirements.txt
 
 # Environmental variables
-ENV PATH="/opt/venv/bin:/usr/local/bin:$PATH"
+ENV PATH="/usr/local/bin:$PATH"
 ENV SYSTEMC_HOME=/opt/systemc-2.3.4
 ENV LD_LIBRARY_PATH=/opt/systemc-2.3.4/lib
 ENV SYSTEMC_AMS_HOME=/opt/systemc-ams-2.3.4
 
 # ── SystemC 2.3.4 ────────────────────────────────────────────────────────────
-# Expects the tarball already present in deps/ (avoids runtime downloads)
 COPY deps/2.3.4.tar.gz /tmp/systemc-2.3.4.tar.gz
 
 RUN mkdir -p /tmp/systemc-src \
@@ -50,7 +45,7 @@ RUN mkdir -p /tmp/systemc-src \
     && ln -s /opt/systemc-2.3.4/lib /opt/systemc-2.3.4/lib-linux64 \
     && rm -rf /tmp/systemc-src /tmp/systemc-2.3.4.tar.gz
 
-# ── SystemC-AMS 2.3.4 ─────────────────────────────────────────────────────────
+# ── SystemC-AMS 2.3.4 ────────────────────────────────────────────────────────
 COPY deps/systemc-ams-2.3.4.tar /tmp/systemc-ams-2.3.4.tar
 
 RUN mkdir -p /tmp/systemc-ams-src \
