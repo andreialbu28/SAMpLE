@@ -1,6 +1,7 @@
 /**
- * @file main.cpp
- * @brief SystemC-AMS HMM / ONNX Power Estimation – generic dataset version
+ * @file    main.cpp
+ * @author  andrei.albu@polito.it
+ * @brief   SystemC-AMS HMM Power Estimation – generic dataset version
  *
  * ══════════════════════════════════════════════════════════════════════════
  *  USAGE
@@ -8,585 +9,585 @@
  *
  *  Options
  *    --csv   <path>     Training / replay CSV          (required)
- *    --onnx  <path>     ONNX model file (.onnx)        (optional)
- *                         If provided, ONNX inference is used instead of
- *                         Baum-Welch HMM.  If loading fails the system
- *                         falls back to the HMM automatically.
- *    --dur   <seconds>  Simulation duration            (default: 10× dataset)
+ *    --dur   <seconds>  Simulation duration            (default: 1× dataset)
  *    --ts    <seconds>  TDF sample period              (default: auto from CSV)
- *    --blend <0..1>     ONNX/HMM blend weight for ONNX (default: 1.0 = ONNX only)
- *                         0.0 = pure HMM, 1.0 = pure ONNX, 0.5 = 50-50
  *    --help             Print this help
  *
  *  Examples
  *    ./hmm_ams --csv data.csv
- *    ./hmm_ams --csv data.csv --onnx power_model.onnx
- *    ./hmm_ams --csv data.csv --onnx power_model.onnx --blend 0.7 --dur 7200
+ *    ./hmm_ams --csv data.csv --dur 7200
  *
  * ══════════════════════════════════════════════════════════════════════════
  *  TDF architecture
  *
  *   ┌────────────────────┐  sca_tdf::sca_signal<int>
- *   │  DatasetReplayGen  │ ──────────────────────────►┌──────────────────────────────┐
- *   │  (TDF)             │                            │  PowerEstimator_TDF          │
- *   └────────────────────┘                            │  (TDF)                       │
- *                                                     │  Backend selected at startup:│
- *                                                     │   • HMM  (Baum-Welch)        │
- *                                                     │   • ONNX Runtime             │
- *                                                     │   • Blend of both            │
- *                                                     └──────────────┬───────────────┘
+ *   │  DatasetReplayGen  │ ──────────────────────────►┌──────────────────────┐
+ *   │  (TDF source)      │                            │  PowerEstimator_TDF  │
+ *   └────────────────────┘                            │  (TDF)               │
+ *                                                     │  Baum-Welch HMM +    │
+ *                                                     │  empirical fallback  │
+ *                                                     └──────────┬───────────┘
  *                                               sca_tdf::sca_signal<double>
- *                                                                    │
- *                                                                    ▼
- *                                                      ┌────────────────────────────┐
- *                                                      │  EnergyIntegrator_TDF      │
- *                                                      │  (TDF)  E = ∫P dt          │
- *                                                      └────────────────────────────┘
+ *                                                                │
+ *                                                                ▼
+ *                                                  ┌────────────────────────┐
+ *                                                  │  EnergyIntegrator_TDF  │
+ *                                                  │  (TDF sink) E = ∫P dt  │
+ *                                                  └────────────────────────┘
  *
  * ══════════════════════════════════════════════════════════════════════════
- *  Compile – HMM only (no ONNX Runtime):
- *    g++ -std=c++17 main.cpp \
- *        -I$SYSTEMC_AMS_HOME/include -I$SYSTEMC_HOME/include \
- *        -L$SYSTEMC_AMS_HOME/lib-linux64 -L$SYSTEMC_HOME/lib-linux64 \
- *        -lsystemc-ams -lsystemc -lpthread -o hmm_ams
- *
- *  Compile – with ONNX Runtime:
- *    g++ -std=c++17 main.cpp -DHAVE_ONNX_RUNTIME \
- *        -I$ONNXRT_HOME/include \
- *        -I$SYSTEMC_AMS_HOME/include -I$SYSTEMC_HOME/include \
- *        -L$ONNXRT_HOME/lib -L$SYSTEMC_AMS_HOME/lib-linux64 -L$SYSTEMC_HOME/lib-linux64 \
- *        -lonnxruntime -lsystemc-ams -lsystemc -lpthread -o hmm_ams
+ *  Compile (example):
+ *    g++ -std=c++17 main.cpp               \
+ *        -I$SYSTEMC_AMS_HOME/include       \
+ *        -I$SYSTEMC_HOME/include           \
+ *        -L$SYSTEMC_AMS_HOME/lib-linux64   \
+ *        -L$SYSTEMC_HOME/lib-linux64       \
+ *        -lsystemc-ams -lsystemc -lpthread \
+ *        -o hmm_ams
  */
 
 #include "systemc.h"
 #include "systemc-ams.h"
-#include <iostream>
-#include <iomanip>
-#include <fstream>
-#include <vector>
-#include <string>
-#include <map>
+
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
-#include <algorithm>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
 
-
-// Hidden Markov Model utilities and classes
 #include "utils/Hidden_Markov_Model/HMM_utils.h"
 #include "utils/Hidden_Markov_Model/HMM_csv_reader_class.h"
-
+#include "models/Hidden_Markov_Model/hmm_transition_matrix_class.h"
+#include "models/Hidden_Markov_Model/hmm_baum_welch_class.h"
 
 using namespace std;
 using namespace sc_core;
+namespace fs = std::filesystem;
 
 // ══════════════════════════════════════════════════════════════════════════════
-// Global simulation parameters  (filled by sc_main from CLI)
+//  SimulationConfig – plain value object that replaces scattered globals.
+//  All TDF modules receive a const-ref so there is a single source of truth.
 // ══════════════════════════════════════════════════════════════════════════════
-static string g_csv_file     = "";
-static string g_onnx_file    = "";      // empty = no ONNX model requested
-static double g_sim_duration = 0.0;    // 0 = auto
-static double g_timestep_sec = 0.0;    // 0 = auto-detect from CSV
-static double g_blend        = 1.0;    // 1.0 = pure ONNX when available
+struct SimulationConfig
+{
+    string csv_file;
+    double sim_duration  = 0.0;   // 0 → auto (1× dataset length)
+    double timestep_sec  = 0.0;   // 0 → auto-detect from CSV
+    string reports_dir;
+};
 
 // ══════════════════════════════════════════════════════════════════════════════
-//  CLI parser
+//  SimulationData – populated once by the CSV reader before sc_start().
+//  Const after construction; shared read-only across all TDF modules.
 // ══════════════════════════════════════════════════════════════════════════════
+struct SimulationData
+{
+    Dataset_information  info;
+    vector<string>       states;
+    vector<double>       powers;
+    vector<double>       measurements;
+};
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  Helper utilities
+// ══════════════════════════════════════════════════════════════════════════════
+namespace util {
+
+static void print_banner(const string &title, int width = 52)
+{
+    string rule(width, '=');
+    cout << "\n+" << rule << "+\n"
+         << "|  " << left << setw(width - 2) << title << "|\n"
+         << "+" << rule << "+\n";
+}
+
 static void print_usage(const char *prog)
 {
     cout << "Usage: " << prog << " --csv <file.csv> [options]\n\n"
          << "  --csv   <path>     Training/replay CSV        (required)\n"
-         << "  --onnx  <path>     Pre-trained ONNX model     (optional)\n"
-         << "  --dur   <seconds>  Simulation duration        (default: 10× dataset)\n"
+         << "  --dur   <seconds>  Simulation duration        (default: 1× dataset)\n"
          << "  --ts    <seconds>  TDF sample period          (default: auto)\n"
-         << "  --blend <0..1>     ONNX weight in blend       (default: 1.0)\n"
          << "  --help             Show this help\n\n"
          << "Examples:\n"
          << "  " << prog << " --csv data.csv\n"
-         << "  " << prog << " --csv data.csv --onnx power_model.onnx\n"
-         << "  " << prog << " --csv data.csv --onnx model.onnx --blend 0.7 --dur 7200\n";
+         << "  " << prog << " --csv data.csv --dur 7200\n";
 }
 
-static bool parse_cli(int argc, char *argv[])
+} // namespace util
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  CLI parser  →  returns false if the caller should exit
+// ══════════════════════════════════════════════════════════════════════════════
+static bool parse_cli(int argc, char *argv[], SimulationConfig &cfg)
 {
-    for (int i = 1; i < argc; i++)
+    for (int i = 1; i < argc; ++i)
     {
         string a = argv[i];
-        if (a == "--help" || a == "-h") { print_usage(argv[0]); return false; }
-        else if (a == "--csv"  && i+1 < argc) g_csv_file     = argv[++i];
-        else if (a == "--onnx" && i+1 < argc) g_onnx_file    = argv[++i];
-        else if (a == "--dur"  && i+1 < argc) g_sim_duration = atof(argv[++i]);
-        else if (a == "--ts"   && i+1 < argc) g_timestep_sec = atof(argv[++i]);
-        else if (a == "--blend"&& i+1 < argc) g_blend        = atof(argv[++i]);
+        if      (a == "--help" || a == "-h") { util::print_usage(argv[0]); return false; }
+        else if (a == "--csv" && i + 1 < argc) cfg.csv_file       = argv[++i];
+        else if (a == "--dur" && i + 1 < argc) cfg.sim_duration   = atof(argv[++i]);
+        else if (a == "--ts"  && i + 1 < argc) cfg.timestep_sec   = atof(argv[++i]);
         else { cerr << "Unknown option: " << a << "\n"; return false; }
     }
-    if (g_csv_file.empty())
+
+    if (cfg.csv_file.empty())
     {
         cerr << "ERROR: --csv is required.\n";
-        print_usage(argv[0]);
+        util::print_usage(argv[0]);
         return false;
     }
-    g_blend = max(0.0, min(1.0, g_blend));
     return true;
 }
 
-
 // ══════════════════════════════════════════════════════════════════════════════
-// TDF MODULE 1 – DatasetReplayGen: Streams state indices from the training CSV in a continuous loop.
-//   Also emits the raw voltage/current at each step (for ONNX feature vector).
+// TDF MODULE 1 – DatasetReplayGen
+//
+//   Streams the state-index sequence read from the CSV back to the estimator
+//   in a continuous loop.  Timing is determined by the CSV sample period unless
+//   overridden by the user via --ts.
 // ══════════════════════════════════════════════════════════════════════════════
 SCA_TDF_MODULE(DatasetReplayGen)
 {
-    sca_tdf::sca_out<int>    status_out;   // state index
-    sca_tdf::sca_out<double> voltage_out;  // raw voltage (0 if not present)
-    sca_tdf::sca_out<double> current_out;  // raw current (0 if not present)
+    sca_tdf::sca_out<int> status_out;
 
-    int    cursor     = 0;
-    int    seq_length = 0;
-    double Ts         = 1.0;
+    // Injected at construction time – no global access
+    const SimulationConfig &cfg_;
+    const SimulationData   &data_;
 
-    SCA_CTOR(DatasetReplayGen) {}
+    int    cursor_     = 0;
+    int    seq_length_ = 0;
+    double Ts_         = 1.0;
 
-    void set_attributes()
+    DatasetReplayGen(sc_module_name name,
+                     const SimulationConfig &cfg,
+                     const SimulationData   &data)
+        : sca_module(name), cfg_(cfg), data_(data) {}
+
+    void set_attributes() override
     {
-        Ts = (g_timestep_sec > 0) ? g_timestep_sec : dataset_info.timestep_seconds;
-        set_timestep(sca_core::sca_time(Ts, SC_SEC));
+        Ts_ = (cfg_.timestep_sec > 0.0) ? cfg_.timestep_sec
+                                         : data_.info.timestep_seconds;
+        set_timestep(sca_core::sca_time(Ts_, SC_SEC));
     }
 
-    void initialize()
+    void initialize() override
     {
-        cursor     = 0;
-        seq_length = (int)statuses.size();
-        if (seq_length == 0)
+        cursor_     = 0;
+        seq_length_ = static_cast<int>(data_.states.size());
+
+        if (seq_length_ == 0)
         {
             cerr << "[ReplayGen] No data loaded. Stopping.\n";
             sc_stop();
             return;
         }
-        cout << "[ReplayGen] Replaying " << seq_length
-             << " samples (Ts=" << Ts << " s, looping).\n";
+        cout << "[ReplayGen] Replaying " << seq_length_
+             << " samples (Ts=" << Ts_ << " s, looping).\n";
     }
 
-    void processing()
+    void processing() override
     {
-        // State index
         int idx = 0;
-        auto it = dataset_info.state_to_idx.find(statuses[cursor]);
-        if (it != dataset_info.state_to_idx.end()) idx = it->second;
+        auto it = data_.info.state_to_index.find(data_.states[cursor_]);
+        if (it != data_.info.state_to_index.end()) idx = it->second;
+
         status_out.write(idx);
-
-        // Voltage / current (emit 0 when column is absent)
-        double v = (!voltages.empty()) ? voltages[cursor] : 0.0;
-        double c = (!currents.empty()) ? currents[cursor] : 0.0;
-        voltage_out.write(v);
-        current_out.write(c);
-
-        cursor = (cursor + 1) % seq_length;
+        cursor_ = (cursor_ + 1) % seq_length_;
     }
 };
-
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TDF MODULE 2 – PowerEstimator_TDF
 //
-//  Unified estimator that can run in three modes:
-//    MODE_HMM    – Baum-Welch HMM only
-//    MODE_ONNX   – ONNX Runtime only
-//    MODE_BLEND  – weighted average of ONNX and HMM (blend weight = g_blend)
+//   initialize():
+//     1. Builds the empirical transition matrix (Laplace-smoothed).
+//     2. Trains a Baum-Welch HMM on the full dataset (70/30 train/val split,
+//        early stopping with patience = 2).
+//     3. Prints the trained model and k-step-ahead predictions.
 //
-//  Mode is chosen automatically at initialize() time:
-//    • If --onnx was given AND the model loads successfully → MODE_ONNX (or BLEND)
-//    • Otherwise → MODE_HMM
+//   processing():
+//     For each incoming state index, produces a power estimate that blends
+//     the HMM emission expectation (weighted by sample density) with the
+//     empirical per-state mean.  Falls back to the empirical mean alone if
+//     Baum-Welch training failed.
 // ══════════════════════════════════════════════════════════════════════════════
 SCA_TDF_MODULE(PowerEstimator_TDF)
 {
     sca_tdf::sca_in<int>     status_in;
-    sca_tdf::sca_in<double>  voltage_in;
-    sca_tdf::sca_in<double>  current_in;
     sca_tdf::sca_out<double> power_out;
 
-    // ── backends ────────────────────────────────────────────────────────────
-    HMM_baum_welch_class   hmm;
-    ONNX_PowerEstimator    onnx_est;
+    // Injected at construction time
+    const SimulationConfig &cfg_;
+    const SimulationData   &data_;
 
-    bool hmm_ok   = false;
-    bool onnx_ok  = false;
-    double Ts     = 1.0;
+    // Accessible from sc_main for post-simulation accuracy reporting
+    HMM_baum_welch_class hmm_;
+    bool                 hmm_ok_ = false;
+    double               Ts_     = 1.0;
 
-    enum class Mode { HMM, ONNX, BLEND } mode = Mode::HMM;
+    PowerEstimator_TDF(sc_module_name name,
+                       const SimulationConfig &cfg,
+                       const SimulationData   &data)
+        : sca_module(name), cfg_(cfg), data_(data) {}
 
-    SCA_CTOR(PowerEstimator_TDF) {}
-
-    void set_attributes()
+    void set_attributes() override
     {
-        Ts = (g_timestep_sec > 0) ? g_timestep_sec : dataset_info.timestep_sec;
-        set_timestep(sca_core::sca_time(Ts, SC_SEC));
+        Ts_ = (cfg_.timestep_sec > 0.0) ? cfg_.timestep_sec
+                                         : data_.info.timestep_seconds;
+        set_timestep(sca_core::sca_time(Ts_, SC_SEC));
     }
 
-    // ── initialize ──────────────────────────────────────────────────────────
-    void initialize()
+    void initialize() override
     {
-        print_banner("PowerEstimator_TDF  –  Initialisation");
+        util::print_banner("PowerEstimator_TDF  –  Initialisation");
 
-        // ── 1. Empirical transition matrix (always built) ─────────────────
-        HMM_transition_matrix_class tm;
-        tm.calculate_transition_matrix();
-
-        // ── 2. Train HMM (Baum-Welch) ─────────────────────────────────────
-        cout << "\n[Estimator] Training HMM (Baum-Welch)…\n";
-        if (hmm.initialize_from_data(statuses, powers))
+        // 1. Empirical transition matrix (used as a prior seed for Baum-Welch)
         {
-            hmm.run_baum_welch_with_validation(100, 1e-6);
-            hmm.print_parameters();
-            hmm_ok = true;
+            HMM_transition_matrix_class tm;
+            vector<vector<double>> Aij;
+            int n_states = 0;
+            if (!tm.calculate_transition_matrix(data_.info, data_.states, Aij, n_states))
+                cerr << "[Estimator] WARNING: Transition matrix computation failed.\n";
+        }
+
+        // 2. Baum-Welch training
+        cout << "\n[Estimator] Training Baum-Welch HMM...\n";
+        if (hmm_.initialize_from_data(data_.states, data_.powers) &&
+            hmm_.train(/*max_iter=*/100, /*tol=*/1e-6))
+        {
+            hmm_.print_parameters(data_.states, data_.powers);
+            hmm_ok_ = true;
             cout << "[Estimator] HMM training complete.\n";
+
+            // 3. k-step-ahead predictions for each state
+            cout << "\n[Estimator] k-step-ahead power predictions:\n";
+            for (const auto &s : data_.info.unique_states)
+            {
+                auto it = data_.info.state_to_index.find(s);
+                if (it != data_.info.state_to_index.end())
+                    hmm_.print_predictions(it->second);
+            }
         }
         else
         {
-            cerr << "[Estimator] WARNING: HMM init failed. "
-                    "Will use dataset statistics as fallback.\n";
+            cerr << "[Estimator] WARNING: HMM training failed. "
+                    "Falling back to per-state empirical averages.\n";
         }
 
-        // ── 3. Load ONNX model (if requested) ─────────────────────────────
-        if (!g_onnx_file.empty())
-        {
-            cout << "\n[Estimator] Loading ONNX model: " << g_onnx_file << "\n";
-            onnx_ok = onnx_est.load(g_onnx_file);
-            if (onnx_ok)
-                onnx_est.print_info();
-            else
-                cerr << "[Estimator] WARNING: ONNX load failed. "
-                        "Falling back to HMM.\n";
-        }
-
-        // ── 4. Decide operating mode ───────────────────────────────────────
-        if (onnx_ok && hmm_ok && g_blend < 1.0 && g_blend > 0.0)
-            mode = Mode::BLEND;
-        else if (onnx_ok)
-            mode = Mode::ONNX;
-        else
-            mode = Mode::HMM;
-
-        cout << "\n[Estimator] Active mode: ";
-        switch (mode)
-        {
-            case Mode::HMM:   cout << "HMM (Baum-Welch)\n";              break;
-            case Mode::ONNX:  cout << "ONNX Runtime\n";                  break;
-            case Mode::BLEND: cout << "BLEND  (ONNX×" << g_blend
-                                   << " + HMM×" << (1.0-g_blend) << ")\n"; break;
-        }
-
-        // ── 5. Dataset summary ─────────────────────────────────────────────
-        cout << "\n[Estimator] Dataset summary:\n";
-        cout << "  States (" << dataset_info.num_states << "):\n";
-        for (const auto &s : dataset_info.unique_states)
+        // 4. Dataset summary
+        cout << "\n[Estimator] Dataset summary:\n"
+             << "  States (" << data_.info.num_states << "):\n";
+        for (const auto &s : data_.info.unique_states)
             cout << "    '" << s << "'"
                  << "  avg=" << fixed << setprecision(3)
-                 << dataset_info.state_avg_power.at(s) << " W\n";
+                 << data_.info.state_avg_power.at(s) << " W\n";
+
         cout << "  Power range: ["
-             << dataset_info.power_min << ", "
-             << dataset_info.power_max << "] W  mean="
-             << dataset_info.power_mean << " W\n";
-        cout << "  Timestep: " << Ts << " s\n";
-        cout << "════════════════════════════════════════════════════\n\n";
+             << data_.info.power_min << ", "
+             << data_.info.power_max << "] W"
+             << "  mean=" << data_.info.power_mean << " W\n"
+             << "  Timestep: " << Ts_ << " s\n"
+             << string(54, '=') << "\n\n";
     }
 
-    // ── processing ──────────────────────────────────────────────────────────
-    void processing()
+    void processing() override
     {
         int    idx = status_in.read();
-        double v   = voltage_in.read();
-        double c   = current_in.read();
-
-        double pwr = compute_power(idx, v, c);
+        double pwr = compute_power(idx);
         power_out.write(pwr);
 
-        // Throttled logging
-        static long calls = 0;
-        if (calls++ % 1000 == 0)
+        // Throttled console logging (every 1 000 samples)
+        static long call_count = 0;
+        if (call_count++ % 1000 == 0)
         {
-            string lbl = (idx >= 0 && idx < (int)dataset_info.unique_states.size())
-                         ? dataset_info.unique_states[idx] : "?";
+            const string lbl =
+                (idx >= 0 && idx < static_cast<int>(data_.info.unique_states.size()))
+                ? data_.info.unique_states[idx] : "?";
+
             cout << "[Estimator] t=" << fixed << setprecision(1)
                  << get_time().to_seconds() << " s"
                  << "  state=" << idx << " (" << lbl << ")"
                  << "  power=" << setprecision(4) << pwr << " W"
-                 << "  [" << mode_str() << "]\n";
+                 << "  [" << (hmm_ok_ ? "HMM" : "avg") << "]\n";
         }
     }
 
 private:
-    // ── Power computation (dispatches to the right backend) ────────────────
-    double compute_power(int state_idx, double v, double c) const
+    double compute_power(int state_idx) const
     {
-        const Dataset_information &di = dataset_info;
+        const Dataset_information &di = data_.info;
 
-        // Fallback: per-state average or global mean
-        string lbl = (state_idx >= 0 && state_idx < (int)di.unique_states.size())
-                     ? di.unique_states[state_idx] : "";
-        double fallback = lbl.empty() ? di.power_mean
-                        : [&]() -> double {
-                            auto it = di.state_avg_power.find(lbl);
-                            return (it != di.state_avg_power.end())
-                                   ? it->second : di.power_mean;
-                          }();
+        if (state_idx < 0 || state_idx >= static_cast<int>(di.unique_states.size()))
+            return di.power_mean;
 
-        switch (mode)
+        const string &lbl = di.unique_states[state_idx];
+
+        if (hmm_ok_)
         {
-            // ── Pure HMM ────────────────────────────────────────────────────
-            case Mode::HMM:
-            {
-                if (!hmm_ok || lbl.empty()) return fallback;
-                auto est = hmm.estimate_power_consumption({lbl});
-                return est.empty() ? fallback : est[0];
-            }
-
-            // ── Pure ONNX ───────────────────────────────────────────────────
-            case Mode::ONNX:
-            {
-                return onnx_est.estimate(state_idx, v, c);
-            }
-
-            // ── Weighted blend ──────────────────────────────────────────────
-            case Mode::BLEND:
-            {
-                double onnx_pwr = onnx_est.estimate(state_idx, v, c);
-                double hmm_pwr  = fallback;
-                if (hmm_ok && !lbl.empty())
-                {
-                    auto est = hmm.estimate_power_consumption({lbl});
-                    if (!est.empty()) hmm_pwr = est[0];
-                }
-                return g_blend * onnx_pwr + (1.0 - g_blend) * hmm_pwr;
-            }
+            auto est = hmm_.estimate_power({lbl});
+            if (!est.empty()) return est[0];
         }
-        return fallback;
-    }
 
-    const char *mode_str() const
-    {
-        switch(mode)
-        {
-            case Mode::HMM:   return "HMM";
-            case Mode::ONNX:  return "ONNX";
-            case Mode::BLEND: return "BLEND";
-        }
-        return "?";
-    }
-
-    static void print_banner(const string &title)
-    {
-        string line(52, '═');
-        cout << "\n╔" << line << "╗\n"
-             << "║  " << left << setw(50) << title << "║\n"
-             << "╚" << line << "╝\n";
+        // Fallback: empirical per-state average
+        auto it = di.state_avg_power.find(lbl);
+        return (it != di.state_avg_power.end()) ? it->second : di.power_mean;
     }
 };
 
-
 // ══════════════════════════════════════════════════════════════════════════════
 // TDF MODULE 3 – EnergyIntegrator_TDF
-//   Rectangle-rule integration E += P·Δt.
-//   Tracks per-state energy, writes a CSV report at end.
+//
+//   Rectangle-rule integration:  E += P · Δt
+//
+//   Tracks per-state energy contributions and writes a timestamped CSV
+//   report to the reports directory at end of simulation.
 // ══════════════════════════════════════════════════════════════════════════════
 SCA_TDF_MODULE(EnergyIntegrator_TDF)
 {
     sca_tdf::sca_in<double> power_in;
 
-    double total_energy_J  = 0.0;
-    double cum_power       = 0.0;
-    double peak_power      = 0.0;
-    double min_power_seen  = 1e300;
-    long   sample_count    = 0;
-    double Ts              = 1.0;
+    // Injected at construction time
+    const SimulationConfig &cfg_;
+    const SimulationData   &data_;
 
-    map<string,double> state_energy_J;
-    map<string,long>   state_samples;
+    double total_energy_J_  = 0.0;
+    double cum_power_       = 0.0;
+    double peak_power_      = 0.0;
+    double min_power_seen_  = 1e300;
+    long   sample_count_    = 0;
+    double Ts_              = 1.0;
+    long   state_cursor_    = 0;
 
-    SCA_CTOR(EnergyIntegrator_TDF) {}
+    map<string, double> state_energy_J_;
+    map<string, long>   state_samples_;
 
-    void set_attributes()
+    EnergyIntegrator_TDF(sc_module_name name,
+                         const SimulationConfig &cfg,
+                         const SimulationData   &data)
+        : sca_module(name), cfg_(cfg), data_(data) {}
+
+    void set_attributes() override
     {
-        Ts = (g_timestep_sec > 0) ? g_timestep_sec : dataset_info.timestep_sec;
-        set_timestep(sca_core::sca_time(Ts, SC_SEC));
+        Ts_ = (cfg_.timestep_sec > 0.0) ? cfg_.timestep_sec
+                                         : data_.info.timestep_seconds;
+        set_timestep(sca_core::sca_time(Ts_, SC_SEC));
     }
 
-    void initialize()
+    void initialize() override
     {
-        Ts = get_timestep().to_seconds();
-        for (const auto &s : dataset_info.unique_states)
-        { state_energy_J[s] = 0.0; state_samples[s] = 0; }
+        Ts_ = get_timestep().to_seconds();
+        for (const auto &s : data_.info.unique_states)
+        { state_energy_J_[s] = 0.0; state_samples_[s] = 0; }
     }
 
-    void processing()
+    void processing() override
     {
         double pwr = power_in.read();
-        total_energy_J += pwr * Ts;
-        cum_power      += pwr;
-        sample_count++;
-        if (pwr > peak_power)    peak_power    = pwr;
-        if (pwr < min_power_seen) min_power_seen = pwr;
+        total_energy_J_ += pwr * Ts_;
+        cum_power_       += pwr;
+        ++sample_count_;
 
-        // Per-state accounting (synced with DatasetReplayGen cursor)
-        static long cursor = 0;
-        if (!statuses.empty())
+        if (pwr > peak_power_)     peak_power_     = pwr;
+        if (pwr < min_power_seen_) min_power_seen_ = pwr;
+
+        // Per-state accounting mirrors the replay cursor
+        if (!data_.states.empty())
         {
-            const string &lbl = statuses[cursor % (long)statuses.size()];
-            if (state_energy_J.count(lbl))
-            { state_energy_J[lbl] += pwr * Ts; state_samples[lbl]++; }
-            cursor++;
+            const string &lbl =
+                data_.states[state_cursor_ % static_cast<long>(data_.states.size())];
+            if (state_energy_J_.count(lbl))
+            { state_energy_J_[lbl] += pwr * Ts_; ++state_samples_[lbl]; }
+            ++state_cursor_;
         }
     }
 
-    double get_total_energy()  const { return total_energy_J; }
+    // ---- Accessors used by sc_main after simulation -------------------------
+    double get_total_energy()  const { return total_energy_J_; }
     double get_average_power() const
-    { return sample_count > 0 ? cum_power / sample_count : 0.0; }
-    double get_peak_power()    const { return peak_power; }
-    long   get_sample_count()  const { return sample_count; }
+    { return sample_count_ > 0 ? cum_power_ / sample_count_ : 0.0; }
+    double get_peak_power()    const { return peak_power_; }
+    long   get_sample_count()  const { return sample_count_; }
 
-    void print_statistics(const string &backend_label) const
+    // ---- Final reporting ----------------------------------------------------
+    void print_statistics(double mae, double rmse, double mape) const
     {
-        double sim_t = sample_count * Ts;
-        string line(52, '═');
-        cout << "\n╔" << line << "╗\n"
-             << "║         Final Energy & Power Statistics           ║\n"
-             << "╚" << line << "╝\n";
-        cout << "  Dataset       : " << g_csv_file         << "\n";
-        cout << "  Backend       : " << backend_label      << "\n";
-        cout << "  ONNX model    : "
-             << (g_onnx_file.empty() ? "(none)" : g_onnx_file) << "\n";
-        cout << "  Blend weight  : " << g_blend            << "\n";
-        cout << "  Sim duration  : " << fixed << setprecision(1)
-             << sim_t << " s  (" << sim_t/3600.0 << " h)\n";
-        cout << "  Samples       : " << sample_count       << "\n";
-        cout << "  Timestep      : " << Ts                 << " s\n";
-        cout << "  Average power : " << fixed << setprecision(3)
-             << get_average_power() << " W\n";
-        cout << "  Min power     : " << min_power_seen     << " W\n";
-        cout << "  Peak power    : " << peak_power         << " W\n";
-        cout << "  Total energy  : " << total_energy_J     << " J\n";
-        cout << "  Total energy  : " << total_energy_J/3600.0 << " Wh\n";
+        double sim_t = sample_count_ * Ts_;
+        util::print_banner("Final Energy & Power Statistics");
 
-        if (!state_energy_J.empty())
+        cout << "  Dataset       : " << cfg_.csv_file                << "\n"
+             << "  Backend       : Baum-Welch HMM (blend) + empirical avg\n"
+             << "  Sim duration  : " << fixed << setprecision(1)
+                                     << sim_t << " s  ("
+                                     << sim_t / 3600.0 << " h)\n"
+             << "  Samples       : " << sample_count_                << "\n"
+             << "  Timestep      : " << Ts_                          << " s\n"
+             << "  Average power : " << fixed << setprecision(4)
+                                     << get_average_power()          << " W\n"
+             << "  Min power     : " << min_power_seen_              << " W\n"
+             << "  Peak power    : " << peak_power_                  << " W\n"
+             << "  Total energy  : " << total_energy_J_              << " J\n"
+             << "  Total energy  : " << total_energy_J_ / 3600.0     << " Wh\n"
+             << "\n  Accuracy vs ground truth:\n"
+             << "    MAE  = " << fixed << setprecision(5) << mae  << " W\n"
+             << "    RMSE = " << setprecision(5)          << rmse << " W\n"
+             << "    MAPE = " << setprecision(3)          << mape << " %\n";
+
+        if (!state_energy_J_.empty())
         {
             cout << "\n  Per-state energy breakdown:\n";
-            for (const auto &[s,e] : state_energy_J)
+            for (const auto &[s, e] : state_energy_J_)
             {
-                long   ns  = state_samples.count(s) ? state_samples.at(s) : 0;
-                double pct = (total_energy_J > 0) ? 100.0*e/total_energy_J : 0.0;
-                cout << "    " << left << setw(22) << s
-                     << " " << fixed << setprecision(3) << e << " J"
+                long   ns  = state_samples_.count(s) ? state_samples_.at(s) : 0;
+                double pct = (total_energy_J_ > 0.0)
+                             ? 100.0 * e / total_energy_J_ : 0.0;
+                cout << "    " << left << setw(38) << s
+                     << fixed << setprecision(3) << e << " J"
                      << "  (" << setprecision(1) << pct << "%)"
                      << "  n=" << ns << "\n";
             }
         }
-        cout << "════════════════════════════════════════════════════\n";
+        cout << string(54, '=') << "\n";
 
-        write_report_csv("hmm_power_report.csv", sim_t, backend_label);
+        write_report_csv(sim_t, mae, rmse, mape);
     }
 
-    void write_report_csv(const string &path, double sim_t,
-                          const string &backend) const
+private:
+    void write_report_csv(double sim_t, double mae, double rmse, double mape) const
     {
-        ofstream f(path);
-        if (!f.is_open()) { cerr << "[Integrator] Cannot write " << path << "\n"; return; }
-        f << "metric,value,unit\n";
-        f << "dataset,"        << g_csv_file        << ",\n";
-        f << "onnx_model,"     << g_onnx_file        << ",\n";
-        f << "backend,"        << backend            << ",\n";
-        f << "blend_weight,"   << g_blend            << ",\n";
-        f << "sim_duration,"   << sim_t              << ",s\n";
-        f << "samples,"        << sample_count       << ",\n";
-        f << "timestep,"       << Ts                 << ",s\n";
-        f << "average_power,"  << get_average_power()<< ",W\n";
-        f << "min_power,"      << min_power_seen     << ",W\n";
-        f << "peak_power,"     << peak_power         << ",W\n";
-        f << "total_energy_J," << total_energy_J     << ",J\n";
-        f << "total_energy_Wh,"<< total_energy_J/3600.0 << ",Wh\n";
-        for (const auto &[s,e] : state_energy_J)
+        fs::path dir = cfg_.reports_dir.empty()
+                       ? fs::path("reports") : fs::path(cfg_.reports_dir);
+
+        try { fs::create_directories(dir); }
+        catch (const fs::filesystem_error &e)
+        { cerr << "[Integrator] Cannot create reports dir: " << e.what() << "\n"; return; }
+
+        char ts_buf[20];
+        time_t now = time(nullptr);
+        strftime(ts_buf, sizeof(ts_buf), "%Y%m%d_%H%M%S", localtime(&now));
+
+        const string stem = fs::path(cfg_.csv_file).stem().string();
+        const fs::path report_path =
+            dir / (string("report_") + stem + "_" + ts_buf + ".csv");
+
+        ofstream f(report_path);
+        if (!f.is_open())
+        { cerr << "[Integrator] Cannot write " << report_path << "\n"; return; }
+
+        f << "metric,value,unit\n"
+          << "dataset,"          << cfg_.csv_file           << ",\n"
+          << "backend,Baum-Welch HMM (blend) + empirical avg,\n"
+          << "sim_duration,"     << sim_t                   << ",s\n"
+          << "samples,"          << sample_count_           << ",\n"
+          << "timestep,"         << Ts_                     << ",s\n"
+          << "average_power,"    << get_average_power()     << ",W\n"
+          << "min_power,"        << min_power_seen_         << ",W\n"
+          << "peak_power,"       << peak_power_             << ",W\n"
+          << "total_energy_J,"   << total_energy_J_         << ",J\n"
+          << "total_energy_Wh,"  << total_energy_J_/3600.0  << ",Wh\n"
+          << "mae,"              << mae                     << ",W\n"
+          << "rmse,"             << rmse                    << ",W\n"
+          << "mape,"             << mape                    << ",%\n";
+
+        for (const auto &[s, e] : state_energy_J_)
         {
-            long ns = state_samples.count(s) ? state_samples.at(s) : 0;
-            f << "state_energy_"  << s << "," << e  << ",J\n";
-            f << "state_samples_" << s << "," << ns << ",\n";
+            long ns = state_samples_.count(s) ? state_samples_.at(s) : 0;
+            f << "state_energy_"  << s << "," << e  << ",J\n"
+              << "state_samples_" << s << "," << ns << ",\n";
         }
+
         f.close();
-        cout << "[Integrator] Report → " << path << "\n";
+        cout << "[Integrator] Report → " << report_path.string() << "\n";
     }
 };
-
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  sc_main
 // ══════════════════════════════════════════════════════════════════════════════
 int sc_main(int argc, char *argv[])
 {
-    // ── CLI ──────────────────────────────────────────────────────────────────
-    if (!parse_cli(argc, argv)) return 1;
+    // ------------------------------------------------------------------
+    // 1. Parse CLI into a value object (no globals modified)
+    // ------------------------------------------------------------------
+    SimulationConfig cfg;
+    if (!parse_cli(argc, argv, cfg)) return 1;
 
-    cout << "╔══════════════════════════════════════════════════════╗\n"
-         << "║  SystemC-AMS Power Estimation  (HMM + ONNX backend)  ║\n"
-         << "╚══════════════════════════════════════════════════════╝\n";
-    cout << "  CSV    : " << g_csv_file  << "\n";
-    cout << "  ONNX   : " << (g_onnx_file.empty() ? "(none – HMM mode)" : g_onnx_file) << "\n";
-    cout << "  Blend  : " << g_blend     << "\n\n";
+    // Derive the reports directory from the binary location
+    cfg.reports_dir =
+        (fs::canonical(fs::path(argv[0])).parent_path().parent_path()
+         / "reports").string();
 
-    // ── Pre-parse CSV (fills dataset_info before elaboration) ───────────────
+    util::print_banner("SystemC-AMS Power Estimation  (HMM backend)");
+    cout << "  CSV : " << cfg.csv_file << "\n\n";
+
+    // ------------------------------------------------------------------
+    // 2. Pre-parse CSV – populates SimulationData (no globals)
+    // ------------------------------------------------------------------
+    SimulationData data;
     {
-        CSV_reader pre;
-        if (!pre.parse_CSV_file(g_csv_file))
+        CSV_reader reader;
+        if (!reader.parse_CSV_file(cfg.csv_file, data.info, data.states,
+                                   data.powers, data.measurements))
         {
-            cerr << "FATAL: cannot parse '" << g_csv_file << "'.\n";
+            cerr << "FATAL: cannot parse '" << cfg.csv_file << "'.\n";
             return 1;
         }
     }
 
-    // ── Resolve timing ───────────────────────────────────────────────────────
-    double Ts = (g_timestep_sec > 0) ? g_timestep_sec : dataset_info.timestep_sec;
-    if (g_sim_duration <= 0)
-        g_sim_duration = (double)measurements.size() * Ts * 10.0;
+    // ------------------------------------------------------------------
+    // 3. Resolve timing
+    // ------------------------------------------------------------------
+    const double Ts = (cfg.timestep_sec > 0.0) ? cfg.timestep_sec
+                                                : data.info.timestep_seconds;
+    if (cfg.sim_duration <= 0.0)
+        cfg.sim_duration = static_cast<double>(data.measurements.size()) * Ts;
 
-    cout << "  Timestep : " << Ts << " s\n";
-    cout << "  Sim time : " << g_sim_duration << " s"
-         << " (" << g_sim_duration/3600.0 << " h)\n\n";
+    cout << "  Timestep : " << Ts                        << " s\n"
+         << "  Sim time : " << cfg.sim_duration          << " s"
+         << " ("             << cfg.sim_duration / 3600.0 << " h)\n\n";
 
     sc_set_time_resolution(1e-9, SC_SEC);
 
-    // ── TDF signals ──────────────────────────────────────────────────────────
-    sca_tdf::sca_signal<int>    sig_status  ("sig_status");
-    sca_tdf::sca_signal<double> sig_voltage ("sig_voltage");
-    sca_tdf::sca_signal<double> sig_current ("sig_current");
-    sca_tdf::sca_signal<double> sig_power   ("sig_power");
+    // ------------------------------------------------------------------
+    // 4. TDF signals
+    // ------------------------------------------------------------------
+    sca_tdf::sca_signal<int>    sig_status("sig_status");
+    sca_tdf::sca_signal<double> sig_power ("sig_power");
 
-    // ── Module instantiation ─────────────────────────────────────────────────
-    DatasetReplayGen     gen  ("dataset_replay_gen");
-    PowerEstimator_TDF   est  ("power_estimator");
-    EnergyIntegrator_TDF intg ("energy_integrator");
+    // ------------------------------------------------------------------
+    // 5. Module instantiation – cfg and data are injected, not global
+    // ------------------------------------------------------------------
+    DatasetReplayGen     gen ("dataset_replay_gen", cfg, data);
+    PowerEstimator_TDF   est ("power_estimator",    cfg, data);
+    EnergyIntegrator_TDF intg("energy_integrator",  cfg, data);
 
-    // ── Port binding ─────────────────────────────────────────────────────────
-    gen .status_out  (sig_status);
-    gen .voltage_out (sig_voltage);
-    gen .current_out (sig_current);
+    // ------------------------------------------------------------------
+    // 6. Port binding
+    // ------------------------------------------------------------------
+    gen .status_out (sig_status);
+    est .status_in  (sig_status);
+    est .power_out  (sig_power);
+    intg.power_in   (sig_power);
 
-    est .status_in   (sig_status);
-    est .voltage_in  (sig_voltage);
-    est .current_in  (sig_current);
-    est .power_out   (sig_power);
-
-    intg.power_in    (sig_power);
-
-    // ── Run ──────────────────────────────────────────────────────────────────
-    sc_start(g_sim_duration, SC_SEC);
-
+    // ------------------------------------------------------------------
+    // 7. Run simulation
+    // ------------------------------------------------------------------
+    sc_start(cfg.sim_duration, SC_SEC);
     cout << "\nSimulation finished.\n";
 
-    // Determine backend label for the report
-    string backend = "HMM";
-    if (!g_onnx_file.empty())
-    {
-        if (g_blend >= 1.0)       backend = "ONNX";
-        else if (g_blend <= 0.0)  backend = "HMM";
-        else                      backend = "BLEND(onnx=" + to_string(g_blend) + ")";
-    }
-    intg.print_statistics(backend);
+    // ------------------------------------------------------------------
+    // 8. Post-simulation accuracy metrics and final report
+    // ------------------------------------------------------------------
+    HMM_baum_welch_class::Accuracy acc = {0.0, 0.0, 0.0};
+    if (est.hmm_ok_)
+        acc = est.hmm_.compute_accuracy(data.states, data.powers);
+
+    intg.print_statistics(acc.mae, acc.rmse, acc.mape);
 
     return 0;
 }

@@ -1,0 +1,26 @@
+metric,value,unit
+dataset,/workspace/datasets/DVCOn_challenge_dataset.csv,
+backend,Baum-Welch HMM (70%) + empirical avg (30%),
+sim_duration,4119,s
+samples,4119,
+timestep,1,s
+average_power,1.02975,W
+min_power,1.01787,W
+peak_power,1.15,W
+total_energy_J,4241.52,J
+total_energy_Wh,1.1782,Wh
+mae,0.0517677,W
+rmse,0.0698148,W
+mape,4.81376,%
+state_energy_At Work (In the Office),3819.93,J
+state_samples_At Work (In the Office),3708,
+state_energy_At Work (In the Office) Bluetooth,10.96,J
+state_samples_At Work (In the Office) Bluetooth,10,
+state_energy_At Work (Not in the office),131.663,J
+state_samples_At Work (Not in the office),128,
+state_energy_At Work (Not in the office) Bluetooth,6.9,J
+state_samples_At Work (Not in the office) Bluetooth,6,
+state_energy_Not at Work,267.7,J
+state_samples_Not at Work,263,
+state_energy_Not at Work Bluetooth,4.37,J
+state_samples_Not at Work Bluetooth,4,

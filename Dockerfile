@@ -17,11 +17,13 @@ RUN DEBIAN_FRONTEND=noninteractive \
     python3 \
     python3-pip \
     zip \
-    sudo
+    sudo \
+    libeigen3-dev 
 
 # Install Python dependencies
 COPY config/requirements.txt /config/requirements.txt
 RUN pip3 install --break-system-packages -r /config/requirements.txt
+
 
 # Environmental variables
 ENV PATH="/usr/local/bin:$PATH"
