@@ -1,0 +1,21 @@
+========================================
+ML POWER PREDICTION VALIDATION REPORT
+========================================
+Generated: 300000 s
+
+Dataset Statistics:
+  Total predictions: 29999
+  Mean power: 20953 W
+  Std dev: 2296.08 W
+  Range: [16500, 24471.3] W
+
+Performance Metrics:
+  MAE:  13371.7 W
+  RMSE: 13889.1 W
+  MAPE: 65.991%
+  R²:   -35.5909
+  Corr: -0.0371967
+
+Interpretation:
+  ❌ Poor: Model requires significant improvement
+========================================
