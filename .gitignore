@@ -1,5 +1,8 @@
 .venv/
 
+*.pkl
+*.onnx
+
 # 
 *.vcd
 *.png
