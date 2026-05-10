@@ -1,0 +1,13 @@
+training_time_sec           : 0.5
+n_features                  : 11
+feature_cols                : ['temp_outdoor', 'humidity', 'wind_speed', 'solar_rad', 'rainfall', 'hour_sin', 'hour_cos', 'dow_sin', 'dow_cos', 'month_sin', 'month_cos']
+y_train_mean_W              : 32926.1
+y_test_mean_W               : 32343.9
+seasonal_shift_stddevs      : 0.081
+sklearn_test_MAE_W          : 1437.03
+sklearn_test_RMSE_W         : 1864.62
+sklearn_test_R2             : 0.9316
+ort_test_MAE_W              : 1437.03
+ort_test_RMSE_W             : 1864.62
+ort_test_R2                 : 0.9316
+ort_vs_sklearn_max_delta_W  : 0.0048

@@ -1,0 +1,4 @@
+training_time_sec : 1.1
+test_MAE_W        : 2699.89
+test_RMSE_W       : 3110.15
+test_R2           : 0.7364
