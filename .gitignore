@@ -5,7 +5,11 @@ deps/
 *.pkl
 *.onnx
 
-# 
+# *.pt ignored because it can be large and is often a model checkpoint file that can be regenerated from code.
+*.pt
+# *.txt ignored because it  is often a log file that can be regenerated from code.
+*.txt
+# *.vcd ignored because it  is often a log file that can be regenerated from code.
 *.vcd
 *.png
 *.jpg
