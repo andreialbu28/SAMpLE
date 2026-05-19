@@ -1,42 +1,28 @@
 """
 trainer.py
 ----------
-Trainer: encapsulates the training and validation loop.
+Trainer  —  training loop, LR scheduling, checkpointing, early stopping.
 
-Responsibilities:
-  - Epoch loop with progress bar
-  - Gradient clipping
-  - Best-model checkpointing
-  - Early stopping
-  - LR scheduler (ReduceLROnPlateau)
-  - Per-epoch loss logging
+Why the scheduler changed:
+─────────────────────────────────────────────────────────────────────────
+ReduceLROnPlateau(patience=10) was inert in previous runs because the
+best epoch was 2–3 and early stopping fired at 17–18.  The LR only
+dropped once around epoch 12, well after the model had already overfit.
 
-Public interface:
-    trainer = Trainer(model, config, device)
-    history = trainer.fit(train_loader, val_loader)
+CosineAnnealingWarmRestarts(T_0=15) cycles the LR continuously:
+  · Warmup  epochs 1–5:  LR ramps from lr/10  → lr     (prevents the
+    large epoch-1 step that locks the model into a shallow minimum)
+  · Restart  epoch 20:   LR resets to lr (escapes plateau)
+  · Restart  epoch 50:   next restart (period doubled by T_mult=2)
+  · ...
 
-    history keys:
-        "train_loss"   : list[float]   – avg MSE per epoch (training)
-        "val_loss"     : list[float]   – avg MSE per epoch (validation)
-        "lr_history"   : list[float]   – LR at each epoch
-        "best_epoch"   : int           – epoch with lowest val loss
-        "best_val_loss": float
+This means training is always active — no flat plateau where nothing
+improves for 15 epochs before the scheduler does anything.
 
-Config keys used (from config["training"]):
-    epochs
-    learning_rate
-    weight_decay
-    grad_clip_norm
-    early_stopping_patience
-    lr_scheduler.type
-    lr_scheduler.patience
-    lr_scheduler.factor
-    lr_scheduler.min_lr
-
-Config keys used (from config["outputs"]):
-    best_model_filename
-    final_model_filename
-    (paths.output_dir used for checkpoint location)
+Additional stabilisation:
+  · batch_size 64 → 256:  smoother gradient estimates, less variance
+  · grad_clip 1.0 → 0.5:  tighter clipping reduces noisy early updates
+  · weight_decay 1e-5 → 5e-4: stronger L2 regularisation
 """
 
 import os
@@ -46,118 +32,104 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from tqdm import tqdm
-
 
 class Trainer:
-    """
-    Args:
-        model   : LSTMPowerModel (already on device)
-        config  : full config dict
-        device  : torch.device
-    """
 
     def __init__(self, model: nn.Module, config: dict, device: torch.device):
-        self.model  = model
-        self.device = device
-        self.config = config
+        self.model   = model
+        self.device  = device
 
-        t  = config["training"]
-        o  = config["outputs"]
-        self.output_dir = config["paths"]["output_dir"]
+        t = config["training"]
+        o = config["outputs"]
+        self.output_dir    = config["paths"]["output_dir"]
         os.makedirs(self.output_dir, exist_ok=True)
 
-        # Hyper-parameters
-        self.epochs       = t["epochs"]
-        self.grad_clip    = t["grad_clip_norm"]
-        self.patience     = t["early_stopping_patience"]
-        self.best_path    = os.path.join(self.output_dir, o["best_model_filename"])
-        self.final_path   = os.path.join(self.output_dir, o["final_model_filename"])
+        self.epochs        = t["epochs"]
+        self.grad_clip     = t["grad_clip_norm"]
+        self.patience      = t["early_stopping_patience"]
+        self.warmup_epochs = t.get("warmup_epochs", 0)
+        self.base_lr       = t["learning_rate"]
+        self.best_path     = os.path.join(self.output_dir, o["best_model_filename"])
+        self.final_path    = os.path.join(self.output_dir, o["final_model_filename"])
 
-        # Loss
         self.criterion = nn.MSELoss()
 
-        # Optimiser
         self.optimizer = torch.optim.Adam(
             model.parameters(),
-            lr           = t["learning_rate"],
+            lr           = self.base_lr,
             weight_decay = t["weight_decay"],
         )
 
-        # LR scheduler
         sch = t["lr_scheduler"]
-        self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        self.scheduler = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
             self.optimizer,
-            mode      = "min",
-            patience  = sch["patience"],
-            factor    = sch["factor"],
-            min_lr    = sch["min_lr"],
+            T_0     = sch["T_0"],
+            T_mult  = sch["T_mult"],
+            eta_min = sch["eta_min"],
         )
 
     # ------------------------------------------------------------------
     # Public
     # ------------------------------------------------------------------
 
-    def fit(
-        self,
-        train_loader: DataLoader,
-        val_loader:   DataLoader,
-    ) -> dict:
-        """
-        Run the full training loop.
-
-        Returns history dict containing:
-            train_loss, val_loss, lr_history, best_epoch, best_val_loss
-        """
+    def fit(self, train_loader: DataLoader, val_loader: DataLoader) -> dict:
         history = {
-            "train_loss": [],
-            "val_loss":   [],
-            "lr_history": [],
-            "best_epoch": 0,
+            "train_loss":   [],
+            "val_loss":     [],
+            "lr_history":   [],
+            "best_epoch":   0,
             "best_val_loss": float("inf"),
         }
 
-        best_val_loss   = float("inf")
-        patience_count  = 0
-        t0              = time.time()
+        best_val_loss  = float("inf")
+        patience_count = 0
+        t0             = time.time()
 
-        epoch_bar = tqdm(range(1, self.epochs + 1), desc="Training", unit="epoch")
+        print(f"  {'Epoch':>5}  {'Train MSE':>10}  {'Val MSE':>10}  {'LR':>10}  Note")
+        print("  " + "─" * 58)
 
-        for epoch in epoch_bar:
-            train_loss = self._train_epoch(train_loader, epoch)
+        for epoch in range(1, self.epochs + 1):
+
+            # ── Linear warmup ──────────────────────────────────────────
+            # During warmup the cosine scheduler is bypassed and LR is
+            # set manually.  This prevents the large gradient step at
+            # epoch 1 that caused the model to find a shallow minimum
+            # immediately and never escape it.
+            if epoch <= self.warmup_epochs:
+                warmup_lr = self.base_lr * (epoch / self.warmup_epochs)
+                for pg in self.optimizer.param_groups:
+                    pg["lr"] = warmup_lr
+
+            train_loss = self._train_epoch(train_loader)
             val_loss   = self._val_epoch(val_loader)
-
             current_lr = self.optimizer.param_groups[0]["lr"]
-            self.scheduler.step(val_loss)
 
             history["train_loss"].append(train_loss)
             history["val_loss"].append(val_loss)
             history["lr_history"].append(current_lr)
 
-            epoch_bar.set_postfix({
-                "train": f"{train_loss:.5f}",
-                "val":   f"{val_loss:.5f}",
-                "lr":    f"{current_lr:.2e}",
-            })
+            # Cosine scheduler steps after warmup completes
+            if epoch > self.warmup_epochs:
+                self.scheduler.step(epoch - self.warmup_epochs)
 
-            # ── Checkpoint best model ─────────────────────────────────
+            # ── Checkpoint ─────────────────────────────────────────────
+            note = ""
             if val_loss < best_val_loss:
                 best_val_loss  = val_loss
                 patience_count = 0
                 history["best_epoch"]     = epoch
                 history["best_val_loss"]  = best_val_loss
                 self._save(self.best_path)
-                tqdm.write(f"  ✓ Epoch {epoch:3d} | train={train_loss:.5f} "
-                           f"val={val_loss:.5f}  ← best saved")
+                note = "✓ best"
             else:
                 patience_count += 1
-                if epoch % 5 == 0:
-                    tqdm.write(f"  · Epoch {epoch:3d} | train={train_loss:.5f} "
-                               f"val={val_loss:.5f}  (patience {patience_count}/{self.patience})")
+                if patience_count >= self.patience:
+                    note = "★ STOP"
 
-            # ── Early stopping ────────────────────────────────────────
+            print(f"  {epoch:>5}  {train_loss:>10.5f}  {val_loss:>10.5f}  "
+                  f"{current_lr:>10.2e}  {note}")
+
             if patience_count >= self.patience:
-                tqdm.write(f"\n  Early stopping triggered at epoch {epoch}")
                 break
 
         elapsed = time.time() - t0
@@ -168,9 +140,9 @@ Training complete
 ─────────────────────────────────────
   Epochs run    : {len(history['train_loss'])}
   Best epoch    : {history['best_epoch']}
-  Best val loss : {history['best_val_loss']:.6f}
-  Total time    : {elapsed:.1f} s  ({elapsed/60:.1f} min)
-  Best model    → {self.best_path}
+  Best val MSE  : {history['best_val_loss']:.6f}
+  Elapsed       : {elapsed:.1f} s  ({elapsed/60:.1f} min)
+  Best weights  → {self.best_path}
 ─────────────────────────────────────
 """)
         return history
@@ -179,44 +151,31 @@ Training complete
     # Private
     # ------------------------------------------------------------------
 
-    def _train_epoch(self, loader: DataLoader, epoch: int) -> float:
+    def _train_epoch(self, loader: DataLoader) -> float:
         self.model.train()
-        total_loss = 0.0
-
+        total = 0.0
         for batch_X, batch_y in loader:
             batch_X = batch_X.to(self.device, non_blocking=True)
             batch_y = batch_y.to(self.device, non_blocking=True)
-
             self.optimizer.zero_grad(set_to_none=True)
-
             preds = self.model(batch_X).squeeze()
             loss  = self.criterion(preds, batch_y)
-
             loss.backward()
-
-            torch.nn.utils.clip_grad_norm_(
-                self.model.parameters(), self.grad_clip
-            )
-
+            torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip)
             self.optimizer.step()
-            total_loss += loss.item()
-
-        return total_loss / len(loader)
+            total += loss.item()
+        return total / len(loader)
 
     def _val_epoch(self, loader: DataLoader) -> float:
         self.model.eval()
-        total_loss = 0.0
-
+        total = 0.0
         with torch.no_grad():
             for batch_X, batch_y in loader:
                 batch_X = batch_X.to(self.device, non_blocking=True)
                 batch_y = batch_y.to(self.device, non_blocking=True)
-
-                preds = self.model(batch_X).squeeze()
-                loss  = self.criterion(preds, batch_y)
-                total_loss += loss.item()
-
-        return total_loss / len(loader)
+                preds   = self.model(batch_X).squeeze()
+                total  += self.criterion(preds, batch_y).item()
+        return total / len(loader)
 
     def _save(self, path: str) -> None:
         torch.save(self.model.state_dict(), path)

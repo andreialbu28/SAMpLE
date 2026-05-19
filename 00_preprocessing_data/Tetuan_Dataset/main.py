@@ -1,8 +1,21 @@
 """
 main.py
 -------
-Entrypoint for the preprocessing pipeline.
-Reads config.json, instantiates each class, and runs the full pipeline.
+Tetuan City Power Consumption preprocessing pipeline.
+
+Stages:
+    1. Load      – CSV → DataFrame with named columns + parsed timestamps
+    2. Clean     – type coercion + NaN removal
+    3. Engineer  – cyclical encoding, weekend flag, total power
+                   + contract verification (all training columns present)
+    4. Analyze   – statistical report printed to stdout
+    5. Visualize – 9-panel diagnostic figure
+    6. Export    – cleaned CSV (contract-ordered), norm params, report
+
+The cleaned CSV produced by this pipeline feeds directly into the LSTM
+training pipeline.  The column contract between the two is declared once
+in config.json under training_contract.required_columns, and is verified
+by FeatureEngineer._verify_contract() and DataExporter._save_cleaned_csv().
 
 Usage:
     python main.py
@@ -23,112 +36,73 @@ from data_analyzer    import DataAnalyzer
 from data_visualizer  import DataVisualizer
 from data_exporter    import DataExporter
 
-
-SEPARATOR = "=" * 70
+SEP = "=" * 70
 
 
 def load_config(config_path: str) -> dict:
     if not os.path.exists(config_path):
-        print(f"[ERROR] Config file not found: {config_path}")
+        print(f"[ERROR] Config not found: {config_path}")
         sys.exit(1)
-
-    with open(config_path, "r") as f:
+    with open(config_path) as f:
         config = json.load(f)
-
-    print(f"[Config] Loaded from: {config_path}")
-    print(f"[Config] Dataset    : {config['paths']['dataset']}")
-    print(f"[Config] Output dir : {config['paths']['output_dir']}")
+    print(f"[Config] Loaded   : {config_path}")
+    print(f"[Config] Dataset  : {config['paths']['dataset']}")
+    print(f"[Config] Output   : {config['paths']['output_dir']}")
     return config
 
 
-def banner(title: str):
-    print(f"\n{SEPARATOR}")
-    print(f"  {title}")
-    print(SEPARATOR)
+def banner(title: str) -> None:
+    print(f"\n{SEP}\n  {title}\n{SEP}")
 
 
-def main(config_path: str = "config.json"):
-    start_time = time.time()
+def main(config_path: str = "config.json") -> None:
+    t0 = time.time()
 
-    banner("PREPROCESSING PIPELINE — START")
-    print(f"  Time   : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-
-    # ----------------------------------------------------------------
-    # Load config
-    # ----------------------------------------------------------------
+    banner(f"TETUAN PREPROCESSING  |  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     config = load_config(config_path)
-
-    # Ensure output directory exists
     os.makedirs(config["paths"]["output_dir"], exist_ok=True)
 
-    # ----------------------------------------------------------------
-    # Stage 1 — Load
-    # ----------------------------------------------------------------
     banner("STAGE 1 — Data Loading")
-    loader = DataLoader(config)
-    df = loader.load()
+    df = DataLoader(config).load()
 
-    # ----------------------------------------------------------------
-    # Stage 2 — Clean
-    # ----------------------------------------------------------------
     banner("STAGE 2 — Data Cleaning")
-    cleaner = DataCleaner(config)
-    df = cleaner.clean(df)
+    df = DataCleaner(config).clean(df)
 
-    # ----------------------------------------------------------------
-    # Stage 3 — Feature Engineering
-    # ----------------------------------------------------------------
     banner("STAGE 3 — Feature Engineering")
-    engineer = FeatureEngineer(config)
-    df = engineer.transform(df)
+    df = FeatureEngineer(config).transform(df)
 
-    # ----------------------------------------------------------------
-    # Stage 4 — Analysis
-    # ----------------------------------------------------------------
     banner("STAGE 4 — Statistical Analysis")
-    analyzer = DataAnalyzer(config)
-    results  = analyzer.analyze(df)
+    results = DataAnalyzer(config).analyze(df)
 
-    # ----------------------------------------------------------------
-    # Stage 5 — Visualisation
-    # ----------------------------------------------------------------
     banner("STAGE 5 — Visualisation")
-    visualizer = DataVisualizer(config)
-    fig_path   = visualizer.plot(df)
+    DataVisualizer(config).plot(df)
 
-    # ----------------------------------------------------------------
-    # Stage 6 — Export
-    # ----------------------------------------------------------------
     banner("STAGE 6 — Exporting Outputs")
-    exporter = DataExporter(config)
-    out_paths = exporter.export_all(df, results)
+    out_paths = DataExporter(config).export_all(df, results)
 
-    # ----------------------------------------------------------------
-    # Summary
-    # ----------------------------------------------------------------
-    elapsed = time.time() - start_time
-
+    elapsed = time.time() - t0
     banner("PIPELINE COMPLETE")
     print(f"""
-  Elapsed time : {elapsed:.1f} s
-  Final shape  : {df.shape[0]:,} rows × {df.shape[1]} columns
+  Elapsed     : {elapsed:.1f} s
+  Final shape : {df.shape[0]:,} rows × {df.shape[1]} columns
 
   Outputs
-  -------
-  Figure        : {fig_path}
-  Cleaned CSV   : {out_paths['cleaned_csv']}
-  Norm params   : {out_paths['norm_params']}
-  Report        : {out_paths['report']}
+  ───────────────────────────────────────
+  Cleaned CSV : {out_paths['cleaned_csv']}
+  Norm params : {out_paths['norm_params']}
+  Report      : {out_paths['report']}
+
+  → cleaned_power_data.csv is ready for the LSTM training pipeline.
 """)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Tetuan City Power Preprocessing Pipeline")
+    parser = argparse.ArgumentParser(
+        description="Tetuan City Power Preprocessing Pipeline"
+    )
     parser.add_argument(
-        "--config",
-        type=str,
-        default="config.json",
-        help="Path to config JSON file (default: config.json)",
+        "--config", type=str, default="config.json",
+        help="Path to config JSON (default: config.json)"
     )
     args = parser.parse_args()
     main(config_path=args.config)

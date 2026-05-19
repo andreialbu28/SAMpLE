@@ -1,6 +1,6 @@
 ======================================================================
-PREPROCESSING PIPELINE — ANALYSIS REPORT
-Generated: 2026-05-19 10:30:53
+TETUAN CITY POWER — PREPROCESSING REPORT
+Generated: 2026-05-19 16:37:07
 ======================================================================
 
 DATASET OVERVIEW
@@ -10,20 +10,20 @@ DATASET OVERVIEW
   Date start    : 2017-01-01 00:00:00
   Date end      : 2017-12-30 23:50:00
   Duration      : 363 days
-  Missing values: 0
-  Memory usage  : 8.4 MB
+  Missing vals  : 0
+  Memory        : 8.4 MB
 
-ZONE POWER RANGES
+ZONE RANGES
 ----------------------------------------
-  zone1_power           min=13895.70  mean=32344.97  max=52204.40  std=7130.56
-  zone2_power           min=8560.08  mean=21042.51  max=37408.86  std=5201.47
-  zone3_power           min=5935.17  mean=17835.41  max=47598.33  std=6622.17
+  zone1_power          min=13895.70  mean=32344.97  max=52204.40
+  zone2_power          min=8560.08  mean=21042.51  max=37408.86
+  zone3_power          min=5935.17  mean=17835.41  max=47598.33
 
 PEAK HOUR ANALYSIS
 ----------------------------------------
-  Zone          : zone1_power
-  Peak hour     : 20:00  →  avg 43822.59 W
-  Trough hour   : 06:00  →  avg 23203.6 W
+  Zone        : zone1_power
+  Peak hour   : 20:00  →  43822.59 W
+  Trough hour : 06:00  →  23203.6 W
 
 WEEKEND vs WEEKDAY
 ----------------------------------------
@@ -31,7 +31,10 @@ WEEKEND vs WEEKDAY
   zone2_power           weekday=21546.45  weekend=19782.67  diff=1763.78
   zone3_power           weekday=17776.37  weekend=17983.01  diff=-206.64
 
-FINAL DATASET COLUMNS
+TRAINING CONTRACT — COLUMNS IN cleaned_power_data.csv
+----------------------------------------
+
+ADDITIONAL COLUMNS (non-required)
 ----------------------------------------
     1. timestamp
     2. temp_outdoor

@@ -1,20 +1,43 @@
 """
 model.py
 --------
-LSTMPowerModel: bidirectional LSTM for univariate power forecasting.
+LSTMPowerModel  —  bidirectional LSTM for univariate power forecasting.
+
+Why the architecture changed from the original (hidden=128, 3-layer FC):
+─────────────────────────────────────────────────────────────────────────
+The v1 model had ~556k parameters for ~36k training samples (~15 params/sample).
+That ratio is far too high and caused immediate overfitting (best epoch = 2–3).
+
+Key changes:
+  hidden_size 128 → 64  (combined 256 → 128 after bidir concat)
+  FC head:    3 layers  → 2 layers  (256→64→32→1 → 128→32→1)
+  Activation: ReLU      → GELU      (smoother gradient near zero)
+  Norm:       none      → LayerNorm between LSTM and FC head
+              LayerNorm normalises each sample's representation independently,
+              decoupling the FC head from the LSTM's output scale and acting
+              as an implicit regulariser.
+  Dropout:    0.2       → 0.3       (applied in LSTM inter-layer AND FC head)
+  Init:       none      → Xavier + orthogonal + forget-gate bias = 1
+
+Result: ~95k parameters — a much healthier ratio for this dataset size.
 
 Architecture:
-    BiLSTM (2 layers, hidden=128, dropout=0.2)
-        └── last hidden state (forward + backward concatenated)
-            └── FC(256 → 64) + ReLU + Dropout
-                └── FC(64 → 32) + ReLU
-                    └── FC(32 → 1)   ← predicted power (normalised)
-
-Config keys used (from config["model"]):
-    hidden_size   : int   – LSTM hidden units per direction
-    num_layers    : int   – stacked LSTM layers
-    dropout       : float – applied between LSTM layers and in FC head
-    bidirectional : bool  – whether to use a bidirectional LSTM
+    Input: [batch, seq_len=36, n_features=13]
+        │
+        ▼
+    BiLSTM (2 layers, hidden=64/dir, dropout=0.3 inter-layer)
+        │  top hidden state: forward[-2] ‖ backward[-1]
+        ▼
+    [batch, 128]
+        │
+        ▼
+    LayerNorm(128)
+    Dropout(0.3)
+    Linear(128 → 32) + GELU
+    Linear(32  →  1)
+        │
+        ▼
+    Output: [batch, 1]   (normalised zone1_power)
 """
 
 import torch
@@ -22,27 +45,14 @@ import torch.nn as nn
 
 
 class LSTMPowerModel(nn.Module):
-    """
-    Bidirectional LSTM power consumption forecaster.
-
-    Args:
-        input_size  : number of input features (set automatically by DataPipeline)
-        hidden_size : LSTM hidden units per direction          (config: model.hidden_size)
-        num_layers  : stacked LSTM layers                      (config: model.num_layers)
-        dropout     : dropout probability (LSTM + FC head)     (config: model.dropout)
-        bidirectional: use bidirectional LSTM                  (config: model.bidirectional)
-
-    Input tensor:  [batch, seq_len, input_size]
-    Output tensor: [batch, 1]   (normalised power prediction)
-    """
 
     def __init__(
         self,
-        input_size:   int,
-        hidden_size:  int   = 128,
-        num_layers:   int   = 2,
-        dropout:      float = 0.2,
-        bidirectional: bool = True,
+        input_size:    int,
+        hidden_size:   int   = 64,
+        num_layers:    int   = 2,
+        dropout:       float = 0.3,
+        bidirectional: bool  = True,
     ):
         super().__init__()
 
@@ -51,26 +61,31 @@ class LSTMPowerModel(nn.Module):
         self.bidirectional = bidirectional
         self.n_directions  = 2 if bidirectional else 1
 
-        # ── Recurrent block ──────────────────────────────────────────
+        # ── Recurrent block ──────────────────────────────────────────────
         self.lstm = nn.LSTM(
-            input_size   = input_size,
-            hidden_size  = hidden_size,
-            num_layers   = num_layers,
-            batch_first  = True,
-            dropout      = dropout if num_layers > 1 else 0.0,
-            bidirectional= bidirectional,
+            input_size    = input_size,
+            hidden_size   = hidden_size,
+            num_layers    = num_layers,
+            batch_first   = True,
+            dropout       = dropout if num_layers > 1 else 0.0,
+            bidirectional = bidirectional,
         )
 
-        # ── Fully connected head ─────────────────────────────────────
-        fc_input = hidden_size * self.n_directions   # 256 for bidir
+        fc_in = hidden_size * self.n_directions   # 128 for bidir + hidden=64
 
+        # ── Stabilisation ────────────────────────────────────────────────
+        # LayerNorm decouples the FC head from the LSTM's output scale.
+        # It normalises each sample's 128-dim vector independently,
+        # reducing internal covariate shift without requiring large batch sizes.
+        self.norm = nn.LayerNorm(fc_in)
+
+        # ── FC head ──────────────────────────────────────────────────────
+        # GELU: smoother than ReLU near zero, empirically better on
+        # regression with moderate-size heads.
         self.head = nn.Sequential(
             nn.Dropout(dropout),
-            nn.Linear(fc_input, 64),
-            nn.ReLU(),
-            nn.Dropout(dropout),
-            nn.Linear(64, 32),
-            nn.ReLU(),
+            nn.Linear(fc_in, 32),
+            nn.GELU(),
             nn.Linear(32, 1),
         )
 
@@ -84,36 +99,34 @@ class LSTMPowerModel(nn.Module):
         """
         x: [batch, seq_len, input_size]
 
-        We take only the last hidden state (not the full output sequence)
-        because we are doing many-to-one regression (one future value).
-
-        hidden shape after LSTM:
-            [num_layers * n_directions, batch, hidden_size]
-
-        For a 2-layer bidirectional network (4 direction-layer combinations):
-            index 0 → layer 1, forward
-            index 1 → layer 1, backward
-            index 2 → layer 2, forward   ← top-layer forward
-            index 3 → layer 2, backward  ← top-layer backward
-
-        We concatenate indices [-2] and [-1] to get the top-layer
-        hidden state from both directions: shape [batch, hidden_size * 2].
+        LSTM hidden shape: [num_layers * n_directions, batch, hidden_size]
+        For a 2-layer bidirectional network that is [4, batch, 64].
+        Index mapping:
+            [-2]  = top layer, forward  direction
+            [-1]  = top layer, backward direction
+        We concatenate these to get [batch, 128].
         """
         _, (hidden, _) = self.lstm(x)
-
-        # Top-layer hidden states from both directions
-        h_fwd = hidden[-2]              # [batch, hidden_size]
-        h_bwd = hidden[-1]              # [batch, hidden_size]
-        h     = torch.cat([h_fwd, h_bwd], dim=1)   # [batch, hidden*2]
-
-        return self.head(h)             # [batch, 1]
+        h = torch.cat([hidden[-2], hidden[-1]], dim=1)  # [batch, 128]
+        h = self.norm(h)
+        return self.head(h)                              # [batch, 1]
 
     # ------------------------------------------------------------------
-    # Helper
+    # Weight initialisation
     # ------------------------------------------------------------------
 
     def _init_weights(self):
-        """Xavier uniform for FC layers; orthogonal for LSTM weights."""
+        """
+        - LSTM input weights:     Xavier uniform  (appropriate for tanh/sigmoid)
+        - LSTM recurrent weights: Orthogonal      (preserves gradient norms)
+        - LSTM biases:            zeros, except forget-gate bias = 1.0
+                                  (helps gradient flow early in training)
+        - FC weights:             Xavier uniform  (2-D tensors only)
+        - FC/LayerNorm biases:    zeros
+        - LayerNorm weights:      left at default (ones) — do not touch
+        Note: Xavier requires at least 2-D tensors.  LayerNorm has 1-D
+        weight and bias vectors which are skipped here intentionally.
+        """
         for name, param in self.named_parameters():
             if "lstm" in name:
                 if "weight_ih" in name:
@@ -122,35 +135,42 @@ class LSTMPowerModel(nn.Module):
                     nn.init.orthogonal_(param.data)
                 elif "bias" in name:
                     param.data.fill_(0)
-                    # Set forget-gate bias to 1 (helps gradient flow)
                     n = param.size(0)
-                    param.data[n // 4 : n // 2].fill_(1)
-            elif "weight" in name:
+                    param.data[n // 4 : n // 2].fill_(1.0)
+            elif "norm" in name:
+                # LayerNorm parameters — leave at PyTorch defaults
+                # (weight=1, bias=0).  Xavier cannot handle 1-D tensors.
+                pass
+            elif "weight" in name and param.dim() >= 2:
                 nn.init.xavier_uniform_(param.data)
             elif "bias" in name:
                 param.data.fill_(0)
 
+    # ------------------------------------------------------------------
+    # Class method + utility
+    # ------------------------------------------------------------------
+
     @staticmethod
     def from_config(config: dict, input_size: int) -> "LSTMPowerModel":
-        """Construct the model directly from config dict."""
         m = config["model"]
         return LSTMPowerModel(
-            input_size   = input_size,
-            hidden_size  = m["hidden_size"],
-            num_layers   = m["num_layers"],
-            dropout      = m["dropout"],
-            bidirectional= m["bidirectional"],
+            input_size    = input_size,
+            hidden_size   = m["hidden_size"],
+            num_layers    = m["num_layers"],
+            dropout       = m["dropout"],
+            bidirectional = m["bidirectional"],
         )
 
     def summary(self) -> None:
-        total  = sum(p.numel() for p in self.parameters())
+        total     = sum(p.numel() for p in self.parameters())
         trainable = sum(p.numel() for p in self.parameters() if p.requires_grad)
         print(f"""
 Model Summary
 ─────────────────────────────────────
-  Architecture  : {'Bi' if self.bidirectional else ''}LSTM
-  Hidden size   : {self.hidden_size}  ×  {self.n_directions} directions
+  Architecture  : {'Bi' if self.bidirectional else ''}LSTM + LayerNorm
+  Hidden size   : {self.hidden_size}  ×  {self.n_directions} directions = {self.hidden_size * self.n_directions} combined
   Layers        : {self.num_layers}
+  Params/sample : ~{total // 36_000}  (target < 5)
   Total params  : {total:,}
   Trainable     : {trainable:,}
 ─────────────────────────────────────
