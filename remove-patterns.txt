@@ -1,7 +1,0 @@
-rf_model.pkl
-rf_model.onnx
-libsystemc-ams.a
-libonnxruntime.so
-*.a
-*.so
-*.so.*

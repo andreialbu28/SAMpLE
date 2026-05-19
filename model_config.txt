@@ -1,7 +1,0 @@
-seq_len=16
-hidden_size=64
-num_layers=2
-num_states=3
-embed_dim=16
-power_mean=1.0349198640116561
-power_std=0.06993774299942263
