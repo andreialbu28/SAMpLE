@@ -12,8 +12,8 @@ cd "${PROJECT_DIR}"
 # -----------------------------------------------------------------------------
 # Adjust these to match your environment
 # -----------------------------------------------------------------------------
-: "${SYSTEMC_HOME:=/usr/local/systemc-2.3.3}"
-: "${SYSTEMC_AMS_HOME:=${SYSTEMC_HOME}}"
+: "${SYSTEMC_HOME:=/usr/local/systemc}"
+: "${SYSTEMC_AMS_HOME:=/usr/local/systemc-ams}"
 : "${ONNXRUNTIME_HOME:=${HOME}/FDL2026/deps/onnxruntime-linux-x64-1.20.0}"
 
 echo "SYSTEMC_HOME     = ${SYSTEMC_HOME}"
@@ -39,7 +39,7 @@ ORT_LIBDIR="${ONNXRUNTIME_HOME}/lib"
 mkdir -p build
 
 CXXFLAGS=(
-    -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter
+    -std=c++14 -O2 -Wall -Wextra -Wno-unused-parameter
     -I"${PROJECT_DIR}/include"
     -I"${SYSTEMC_HOME}/include"
     -I"${SYSTEMC_AMS_HOME}/include"

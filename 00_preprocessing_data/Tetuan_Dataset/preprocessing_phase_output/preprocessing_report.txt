@@ -1,0 +1,60 @@
+======================================================================
+PREPROCESSING PIPELINE — ANALYSIS REPORT
+Generated: 2026-05-19 10:30:53
+======================================================================
+
+DATASET OVERVIEW
+----------------------------------------
+  Samples       : 52,416
+  Features      : 23
+  Date start    : 2017-01-01 00:00:00
+  Date end      : 2017-12-30 23:50:00
+  Duration      : 363 days
+  Missing values: 0
+  Memory usage  : 8.4 MB
+
+ZONE POWER RANGES
+----------------------------------------
+  zone1_power           min=13895.70  mean=32344.97  max=52204.40  std=7130.56
+  zone2_power           min=8560.08  mean=21042.51  max=37408.86  std=5201.47
+  zone3_power           min=5935.17  mean=17835.41  max=47598.33  std=6622.17
+
+PEAK HOUR ANALYSIS
+----------------------------------------
+  Zone          : zone1_power
+  Peak hour     : 20:00  →  avg 43822.59 W
+  Trough hour   : 06:00  →  avg 23203.6 W
+
+WEEKEND vs WEEKDAY
+----------------------------------------
+  zone1_power           weekday=32676.34  weekend=31516.56  diff=1159.78
+  zone2_power           weekday=21546.45  weekend=19782.67  diff=1763.78
+  zone3_power           weekday=17776.37  weekend=17983.01  diff=-206.64
+
+FINAL DATASET COLUMNS
+----------------------------------------
+    1. timestamp
+    2. temp_outdoor
+    3. humidity
+    4. wind_speed
+    5. solar_rad
+    6. rainfall
+    7. zone1_power
+    8. zone2_power
+    9. zone3_power
+   10. hour
+   11. day_of_week
+   12. month
+   13. day_of_year
+   14. hour_sin
+   15. hour_cos
+   16. day_of_week_sin
+   17. day_of_week_cos
+   18. month_sin
+   19. month_cos
+   20. day_of_year_sin
+   21. day_of_year_cos
+   22. is_weekend
+   23. total_power
+
+======================================================================

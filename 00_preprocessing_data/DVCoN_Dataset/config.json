@@ -1,0 +1,67 @@
+{
+  "paths": {
+    "dataset":    "../../datasets/DVCOn_challenge_dataset.csv",
+    "output_dir": "./preprocessing_phase_output"
+  },
+
+  "loader": {
+    "skip_rows":  1,
+    "has_header": false,
+    "column_names": [
+      "time",
+      "voltage_v",
+      "current_a",
+      "power_w",
+      "status"
+    ],
+    "time_format":   "%H:%M:%S",
+    "decimal_sep":   ",",
+    "thousands_sep": "."
+  },
+
+  "numeric_columns": [
+    "voltage_v",
+    "current_a",
+    "power_w"
+  ],
+
+  "status_config": {
+    "raw_to_canonical": {
+      "Not at Work":                           "NOT_AT_WORK",
+      "Not at Work Bluetooth":                 "NOT_AT_WORK_BT",
+      "At Work (In the Office)":               "WORK_OFFICE",
+      "At Work (In the Office) Bluetooth":     "WORK_OFFICE_BT",
+      "At Work (Not in the office) ":          "WORK_REMOTE",
+      "At Work (Not in the office) Bluetooth": "WORK_REMOTE_BT"
+    },
+    "active_work_states": [
+      "WORK_OFFICE",
+      "WORK_OFFICE_BT",
+      "WORK_REMOTE",
+      "WORK_REMOTE_BT"
+    ],
+    "bluetooth_states": [
+      "NOT_AT_WORK_BT",
+      "WORK_OFFICE_BT",
+      "WORK_REMOTE_BT"
+    ]
+  },
+
+  "feature_engineering": {
+    "rolling_windows_sec": [5, 10, 30],
+    "spike_threshold_sigma": 2.5
+  },
+
+  "visualization": {
+    "time_series_sample": 600,
+    "figure_size": [20, 14],
+    "dpi": 150,
+    "output_filename": "data_analysis.png"
+  },
+
+  "outputs": {
+    "cleaned_data_filename": "cleaned_power_data.csv",
+    "norm_params_filename":  "normalization_params.csv",
+    "report_filename":       "preprocessing_report.txt"
+  }
+}

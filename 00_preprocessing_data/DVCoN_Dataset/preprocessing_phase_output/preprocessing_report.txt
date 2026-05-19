@@ -1,0 +1,70 @@
+======================================================================
+POWER METER PREPROCESSING PIPELINE — ANALYSIS REPORT
+Generated: 2026-05-19 11:08:19
+======================================================================
+
+DATASET OVERVIEW
+----------------------------------------
+  Samples        : 3,991
+  Features       : 26
+  Time start     : 00:00:01
+  Time end       : 01:08:39
+  Duration       : 4118 s (68.6 min)
+  Sample rate    : 0.969 Hz
+  Status classes : 5
+  Transitions    : 9
+  Spikes         : 90
+  Memory         : 1.39 MB
+
+POWER (W) PER STATUS
+----------------------------------------
+  Status                              N       Mean        Std        Max
+  NOT_AT_WORK                       263    1.02150    0.05777    1.32000
+  NOT_AT_WORK_BT                      4    1.09250    0.10782    1.20000
+  WORK_OFFICE                      3708    1.03570    0.07043    1.34000
+  WORK_OFFICE_BT                     10    1.09600    0.09545    1.28000
+  WORK_REMOTE_BT                      6    1.15000    0.14213    1.33000
+
+SPIKE ANALYSIS
+----------------------------------------
+  Spike count        : 90  (2.26%)
+  Spike mean power   : 1.27556 W
+  Baseline mean power: 1.02959 W
+  Excess (delta)     : 0.24596 W
+
+BLUETOOTH OVERHEAD
+----------------------------------------
+  BT ON  mean power : 1.1115 W  (20 samples)
+  BT OFF mean power : 1.03476 W  (3971 samples)
+  BT delta          : 0.07674 W
+
+FINAL DATASET COLUMNS
+----------------------------------------
+    1. time
+    2. voltage_v
+    3. current_a
+    4. power_w
+    5. status
+    6. time_sec
+    7. minute
+    8. second_of_minute
+    9. second_of_session
+   10. is_active_work
+   11. is_bluetooth
+   12. status_int
+   13. apparent_power_va
+   14. power_factor
+   15. power_rolling_mean_5s
+   16. power_rolling_std_5s
+   17. power_rolling_max_5s
+   18. power_rolling_mean_10s
+   19. power_rolling_std_10s
+   20. power_rolling_max_10s
+   21. power_rolling_mean_30s
+   22. power_rolling_std_30s
+   23. power_rolling_max_30s
+   24. is_spike
+   25. state_change
+   26. seconds_in_state
+
+======================================================================

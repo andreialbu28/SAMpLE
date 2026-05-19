@@ -60,8 +60,8 @@ warnings.filterwarnings("ignore")
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-DEFAULT_CLEANED_CSV = "/home/andrei28/FDL2026/lstm_systemc/preprocessing_phase_output/cleaned_power_data.csv"
-DEFAULT_RAW_CSV     = "/home/andrei28/FDL2026/datasets/Tetuan City power consumption.csv"
+DEFAULT_CLEANED_CSV = Path("cleaned_power_data.csv")
+DEFAULT_RAW_CSV     = Path("Tetuan City power consumption.csv")
 
 OUTPUT_DIR = Path("rf_artifacts")
 OUTPUT_DIR.mkdir(exist_ok=True)
