@@ -1,0 +1,40 @@
+======================================================================
+LSTM POWER FORECASTING — TRAINING REPORT
+Generated: 2026-05-19 15:11:27
+======================================================================
+
+DATASET
+----------------------------------------
+  Path              : ../../../../00_preprocessing_data/Tetuan_Dataset/preprocessing_phase_output/cleaned_power_data.csv
+  Target            : zone1_power
+  Features          : ['temp_outdoor', 'humidity', 'wind_speed', 'solar_rad', 'rainfall', 'zone2_power', 'zone3_power', 'hour_sin', 'hour_cos', 'dow_sin', 'dow_cos']
+  Sequence length   : 24 timesteps
+  Split (train/val/test): 70/15/15 %
+
+MODEL
+----------------------------------------
+  Architecture  : BiLSTM
+  Hidden size   : 128
+  Layers        : 2
+  Dropout       : 0.2
+
+TRAINING
+----------------------------------------
+  Max epochs    : 50
+  Batch size    : 64
+  LR (initial)  : 0.001
+  Weight decay  : 1e-05
+  Grad clip     : 1.0
+  Early stop    : patience=15
+  Epochs run    : 17
+  Best epoch    : 2
+  Best val MSE  : 0.097545
+
+TEST SET METRICS  (original scale)
+----------------------------------------
+  RMSE  : 2669.4178 W
+  MAE   : 2175.4619 W
+  MAPE  : 7.83 %
+  R²    : 0.8059
+
+======================================================================
