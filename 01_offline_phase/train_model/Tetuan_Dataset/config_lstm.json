@@ -1,0 +1,63 @@
+{
+  "paths": {
+    "dataset":    "../../../00_preprocessing_data/Tetuan_Dataset/preprocessing_phase_output/cleaned_power_data.csv",
+    "output_dir": "./training_output"
+  },
+
+  "data": {
+    "target_column": "zone1_power",
+
+    "exclude_columns": ["zone2_power", "zone3_power", "total_power",
+                        "hour", "day_of_week", "month", "day_of_year",
+                        "day_of_year_sin", "day_of_year_cos"],
+
+    "auto_cyclical": [
+      { "accessor": "hour",      "period": 24 },
+      { "accessor": "dayofweek", "period": 7  },
+      { "accessor": "month",     "period": 12 }
+    ],
+    "add_is_weekend": true,
+
+    "_note_lags": "No lag_target_steps here — keeps n_features stable so saved LSTM weights remain compatible across runs.",
+
+    "sequence_length": 36,
+    "test_size":       0.15,
+    "val_size":        0.15
+  },
+
+  "model": {
+    "type":          "lstm",
+    "hidden_size":   64,
+    "num_layers":    2,
+    "dropout":       0.3,
+    "bidirectional": true
+  },
+
+  "training": {
+    "epochs":                   150,
+    "batch_size":               256,
+    "learning_rate":            0.0003,
+    "weight_decay":             0.0005,
+    "grad_clip_norm":           0.5,
+    "early_stopping_patience":  25,
+    "warmup_epochs":            5,
+    "lr_scheduler": {
+      "type":   "CosineAnnealingWarmRestarts",
+      "T_0":    15,
+      "T_mult": 2,
+      "eta_min": 1e-6
+    }
+  },
+
+  "outputs": {
+    "best_model_filename":      "best_model.pt",
+    "final_model_filename":     "final_model.pt",
+    "norm_features_mean":       "norm_features_mean.txt",
+    "norm_features_std":        "norm_features_std.txt",
+    "norm_target_params":       "norm_target_params.txt",
+    "training_log_filename":    "training_log.csv",
+    "report_filename":          "training_report.txt",
+    "loss_plot_filename":       "loss_curve.png",
+    "prediction_plot_filename": "predictions.png"
+  }
+}

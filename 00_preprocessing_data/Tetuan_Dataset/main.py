@@ -6,13 +6,12 @@ Tetuan City Power Consumption preprocessing pipeline.
 Stages:
     1. Load      – CSV → DataFrame with named columns + parsed timestamps
     2. Clean     – type coercion + NaN removal
-    3. Engineer  – cyclical encoding, weekend flag, total power
-                   + contract verification (all training columns present)
+    3. Engineer  – cyclical encoding, weekend flag, total power + contract verification (all training columns present)
     4. Analyze   – statistical report printed to stdout
     5. Visualize – 9-panel diagnostic figure
     6. Export    – cleaned CSV (contract-ordered), norm params, report
 
-The cleaned CSV produced by this pipeline feeds directly into the LSTM
+The cleaned CSV produced by this pipeline feeds directly into the 
 training pipeline.  The column contract between the two is declared once
 in config.json under training_contract.required_columns, and is verified
 by FeatureEngineer._verify_contract() and DataExporter._save_cleaned_csv().
@@ -92,7 +91,7 @@ def main(config_path: str = "config.json") -> None:
   Norm params : {out_paths['norm_params']}
   Report      : {out_paths['report']}
 
-  → cleaned_power_data.csv is ready for the LSTM training pipeline.
+  → cleaned_power_data.csv is ready for the training pipeline.
 """)
 
 
