@@ -49,6 +49,7 @@ MODEL_REGISTRY: dict[str, dict] = {
     "lstm": {"pytorch": True},
     "rf":   {"pytorch": False},
     "xgb":  {"pytorch": False},
+    "arx":  {"pytorch": False},
 }
 
 
@@ -109,6 +110,10 @@ def _build_model(config: dict, n_features: int):
     if mtype == "xgb":
         from model_xgb import XGBPowerModel
         return XGBPowerModel.from_config(config, n_features)
+
+    if mtype == "arx":
+        from model_arx import ARXPowerModel
+        return ARXPowerModel.from_config(config, n_features)
 
     raise ValueError(
         f"Unknown model type '{mtype}'. "
@@ -218,7 +223,11 @@ def _run_sklearn(config: dict, pipeline: DataPipeline):
     # flattened column list (e.g. temp_outdoor_lag0…lagN) used by C++.
     config["data"]["feature_columns"] = pipeline.flat_feature_names
     exporter  = TrainingExporter(config)
-    out_paths = exporter.export_all(pipeline.normalizer, history, metrics, config)
+    out_paths = exporter.export_all(
+        pipeline.normalizer, history, metrics, config,
+        X_test=pipeline.X_test_flat,
+        y_test=pipeline.y_test_flat,
+    )
 
     return history, metrics, out_paths
 

@@ -69,8 +69,8 @@
 struct SimConfig
 {
     // [model]
-    std::string model_type        = "xgb";
-    std::string artifacts_dir     = "/home/albu/FDL2026/01_offline_phase/train_model/Tetuan_Dataset/training_output_xgb";
+    std::string model_type        = "rf";
+    std::string artifacts_dir     = "./training_output";
     std::string onnx_path         = "";   // derived if empty
     std::string norm_mean_path    = "";
     std::string norm_std_path     = "";
@@ -78,7 +78,7 @@ struct SimConfig
 
     // [dataset]
     std::string              csv_path           = "";
-    std::string              target_col         = "zone1_power";
+    std::string              target_col         = "target";
     std::string              feature_names_file = "";
     std::vector<std::string> feature_names      = {};
 
@@ -107,7 +107,9 @@ struct SimConfig
             model_type == "rf"   ? "rf_model.onnx"   :
             model_type == "xgb"  ? "xgb_model.onnx"  :
             model_type == "lstm" ? "lstm_model.onnx"  :
+            model_type == "arx"  ? "arx_model.onnx"  :
                                    "model.onnx";
+            
 
         auto fill = [&](std::string& field, const std::string& filename) {
             if (field.empty())
@@ -268,7 +270,6 @@ struct Parser
             const std::string key = parse_string();
             skip_ws(); expect(':'); skip_ws();
 
-            std::size_t val_start = pos;
             std::string raw;
 
             if (peek() == '"')

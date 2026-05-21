@@ -17,9 +17,9 @@ cd "${PROJECT_DIR}"
 # ─────────────────────────────────────────────────────────────
 # Path configuration — override via environment if needed
 # ─────────────────────────────────────────────────────────────
-: "${SYSTEMC_HOME:=deps/systemc-2.3.3}"
-: "${SYSTEMC_AMS_HOME:=deps/systemc-ams-2.3.4}"
-: "${ONNXRUNTIME_HOME:=/home/andrei28/FDL2026/deps/onnxruntime-linux-x64-1.20.0}"
+: "${SYSTEMC_HOME:=/usr/local/systemc}"
+: "${SYSTEMC_AMS_HOME:=/usr/local/systemc-ams}"
+: "${ONNXRUNTIME_HOME:=/home/albu/FDL2026/deps/onnxruntime-linux-x64-1.20.0}"
 
 echo "SYSTEMC_HOME     = ${SYSTEMC_HOME}"
 echo "SYSTEMC_AMS_HOME = ${SYSTEMC_AMS_HOME}"
@@ -51,7 +51,7 @@ mkdir -p build
 # Common flags
 # ─────────────────────────────────────────────────────────────
 CXXFLAGS=(
-    -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter
+    -std=c++14 -O2 -Wall -Wextra -Wno-unused-parameter
     -I"${PROJECT_DIR}/include"
     -I"${SYSTEMC_HOME}/include"
     -I"${SYSTEMC_AMS_HOME}/include"
@@ -104,8 +104,8 @@ build_arx() {
         -L"${SC_LIBDIR}"   -Wl,-rpath,"${SC_LIBDIR}"
         -lsystemc-ams -lsystemc -lpthread -lm
     )
-    echo "[compile] /home/andrei28/FDL2026/ONLINE_ARX_Tetuan/src/main.cpp"
-    g++ "${CXXFLAGS[@]}" -c /home/andrei28/FDL2026/ONLINE_ARX_Tetuan/src/main.cpp -o build/arx_main.o
+    echo "[compile] /home/albu/FDL2026/ONLINE_ARX_Tetuan/src/main.cpp"
+    g++ "${CXXFLAGS[@]}" -c /home/albu/FDL2026/tests/ONLINE_ARX_Tetuan/src/main.cpp -o build/arx_main.o
     echo "[link]    build/arx_sim"
     g++ build/arx_main.o -o build/arx_sim "${ARX_LDFLAGS[@]}"
     echo "✅ ARX build OK"

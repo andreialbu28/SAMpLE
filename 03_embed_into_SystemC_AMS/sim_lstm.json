@@ -1,0 +1,10 @@
+{
+    "model": {
+        "type":             "lstm",
+        "artifacts_dir":    "/home/albu/FDL2026/01_offline_phase/train_model/Tetuan_Dataset/training_output",
+        "onnx_path":        "",
+        "norm_mean_path":   "",
+        "norm_std_path":    "",
+        "norm_target_path": ""
+    },
+}

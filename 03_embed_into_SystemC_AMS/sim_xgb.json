@@ -1,7 +1,7 @@
 {
   "model": {
     "type":             "xgb",
-    "artifacts_dir":    "./training_output_xgb",
+    "artifacts_dir":    "/home/albu/FDL2026/01_offline_phase/train_model/Tetuan_Dataset/training_output_xgb",
     "onnx_path":        "",
     "norm_mean_path":   "",
     "norm_std_path":    "",
@@ -11,14 +11,14 @@
   "dataset": {
     "csv_path":           "",
     "target_col":         "zone1_power",
-    "feature_names_file": "/home/albu/FDL2026/01_offline_phase/train_model/Tetuan_Dataset/training_output_xgb",
+    "feature_names_file": "/home/albu/FDL2026/01_offline_phase/train_model/Tetuan_Dataset/training_output_xgb/feature_names.txt",
     "feature_names":      []
   },
 
   "simulation": {
     "period_sec":  600.0,
     "max_samples": -1,
-    "output_csv":  "./training_output_xgb/sim_predictions.csv"
+    "output_csv":  "/home/albu/FDL2026/03_embed_into_SystemC_AMS/predictions_xgb.csv"
   },
 
   "validation": {

@@ -22,10 +22,10 @@
 
 #include <systemc.h>
 
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <limits>
-#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -54,17 +54,17 @@ struct CliOverrides
     std::string feature_names_str  = kNotSet;  // raw CSV string from CLI
 
     // [simulation]
-    double period_sec = std::numeric_limits<double>::quiet_NaN();
-    int    max_samples = std::numeric_limits<int>::min();
-    std::string output_csv = kNotSet;
+    double      period_sec  = std::numeric_limits<double>::quiet_NaN();
+    int         max_samples = std::numeric_limits<int>::min();
+    std::string output_csv  = kNotSet;
 
     // [validation]
-    std::optional<double> error_threshold;
-    std::optional<double> target_min;
-    std::optional<double> target_max;
+    double error_threshold = std::numeric_limits<double>::quiet_NaN();
+    double target_min      = std::numeric_limits<double>::quiet_NaN();
+    double target_max      = std::numeric_limits<double>::quiet_NaN();
 
     // [debug]
-    int  debug_every = std::numeric_limits<int>::min();
+    int  debug_every   = std::numeric_limits<int>::min();
     bool debug_verbose = false;
 };
 
@@ -191,17 +191,21 @@ static void apply_overrides(const CliOverrides& cli, SimConfig& cfg)
 
     // [simulation]
     ovr_str(cli.output_csv, cfg.output_csv);
-    if (cli.period_sec)  cfg.period_sec  = *cli.period_sec;
-    if (cli.max_samples) cfg.max_samples = *cli.max_samples;
+    if (!std::isnan(cli.period_sec))
+        cfg.period_sec  = cli.period_sec;
+    if (cli.max_samples != std::numeric_limits<int>::min())
+        cfg.max_samples = cli.max_samples;
 
     // [validation]
-    if (cli.error_threshold) cfg.error_threshold = *cli.error_threshold;
-    if (cli.target_min)      cfg.target_min      = *cli.target_min;
-    if (cli.target_max)      cfg.target_max      = *cli.target_max;
+    if (!std::isnan(cli.error_threshold)) cfg.error_threshold = cli.error_threshold;
+    if (!std::isnan(cli.target_min))      cfg.target_min      = cli.target_min;
+    if (!std::isnan(cli.target_max))      cfg.target_max      = cli.target_max;
 
     // [debug]
-    if (cli.debug_every)   cfg.debug_every   = *cli.debug_every;
-    if (cli.debug_verbose) cfg.debug_verbose = *cli.debug_verbose;
+    if (cli.debug_every != std::numeric_limits<int>::min())
+        cfg.debug_every   = cli.debug_every;
+    if (cli.debug_verbose)
+        cfg.debug_verbose = true;
 }
 
 // =============================================================================
@@ -245,7 +249,9 @@ static std::vector<std::string> resolve_feature_names(const SimConfig& cfg)
 int sc_main(int argc, char* argv[])
 {
     // 1. Parse CLI
-    auto [config_path, cli] = parse_cli(argc, argv);
+    std::pair<std::string, CliOverrides> parse_result = parse_cli(argc, argv);
+    std::string  config_path = parse_result.first;
+    CliOverrides cli         = parse_result.second;
 
     // 2. Load JSON config (empty SimConfig if no file given)
     SimConfig cfg;
@@ -304,11 +310,15 @@ int sc_main(int argc, char* argv[])
     tb_cfg.output_csv       = cfg.output_csv;
     tb_cfg.period_sec       = cfg.period_sec;
     tb_cfg.max_samples      = cfg.max_samples;
-    tb_cfg.error_threshold  = cfg.error_threshold;
+    tb_cfg.error_threshold = std::isnan(cfg.error_threshold) ? 0.0 : cfg.error_threshold;
     tb_cfg.debug_every      = cfg.debug_every;
     tb_cfg.debug_verbose    = cfg.debug_verbose;
-    tb_cfg.target_min       = cfg.target_min;
-    tb_cfg.target_max       = cfg.target_max;
+    tb_cfg.target_min = std::isnan(cfg.target_min)
+                        ? -std::numeric_limits<double>::infinity()
+                        :  cfg.target_min;
+    tb_cfg.target_max = std::isnan(cfg.target_max)
+                        ?  std::numeric_limits<double>::infinity()
+                        :  cfg.target_max;
 
     mlsim::Testbench tb(tb_cfg);
     return tb.run();

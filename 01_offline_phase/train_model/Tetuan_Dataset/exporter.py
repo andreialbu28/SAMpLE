@@ -43,13 +43,18 @@ class TrainingExporter:
         history:    dict,
         metrics:    dict,
         config:     dict,
+        X_test:     np.ndarray = None,
+        y_test:     np.ndarray = None,
     ) -> dict:
         print("[Exporter] Saving training artefacts...")
         paths = {}
-        paths["norm_mean"]     = self._save_norm_mean(normalizer)
-        paths["norm_std"]      = self._save_norm_std(normalizer)
+        paths["norm_mean"]     = self._save_norm_mean(normalizer, config)
+        paths["norm_std"]      = self._save_norm_std(normalizer, config)
         paths["norm_target"]   = self._save_norm_target(normalizer)
         paths["feature_names"] = self._save_feature_names(config)
+        if X_test is not None and y_test is not None:
+            paths["test_set"] = self._save_test_set(
+                X_test, y_test, normalizer, config)
         paths["training_log"]  = self._save_training_log(history)
         paths["report"]        = self._save_report(history, metrics, config)
         print("[Exporter] All artefacts saved:")
@@ -60,6 +65,41 @@ class TrainingExporter:
     # ------------------------------------------------------------------
     # Norm files
     # ------------------------------------------------------------------
+
+    def _save_test_set(self,
+                       X_test: np.ndarray,
+                       y_test: np.ndarray,
+                       normalizer,
+                       config: dict) -> str:
+        """
+        Save the denormalised test set as test_set.csv for the C++ testbench.
+        Columns: all feature columns (in flat order) + target column.
+        Both X and y are inverse-transformed to original scale.
+
+        For flattened-window models X_test has shape [N, seq_len*F].
+        The CSV header uses flat_feature_names if available, else feature_columns.
+        """
+        feature_cols = config.get("data", {}).get("feature_columns", [])
+        target_col   = config["data"]["target_column"]
+
+        # Inverse-transform features (undo StandardScaler)
+        # feature_mean/std in the normalizer match the tiled params
+        mean = np.repeat(normalizer.feature_mean,
+                         X_test.shape[1] // len(normalizer.feature_mean))                if X_test.shape[1] != len(normalizer.feature_mean)                else normalizer.feature_mean
+        std  = np.repeat(normalizer.feature_std,
+                         X_test.shape[1] // len(normalizer.feature_std))                if X_test.shape[1] != len(normalizer.feature_std)                else normalizer.feature_std
+
+        X_raw = X_test * std + mean
+        y_raw = normalizer.inverse_transform_y(y_test)
+
+        import pandas as pd
+        df = pd.DataFrame(X_raw, columns=feature_cols)
+        df[target_col] = y_raw
+
+        path = os.path.join(self.output_dir, "test_set.csv")
+        df.to_csv(path, index=False)
+        print(f"[Exporter] Test set saved ({len(df):,} rows) → {path}")
+        return path
 
     def _save_feature_names(self, config: dict) -> str:
         """
@@ -86,15 +126,40 @@ class TrainingExporter:
             f.write("\n".join(feature_cols))
         return path
 
-    def _save_norm_mean(self, normalizer: Normalizer) -> str:
+    def _save_norm_mean(self, normalizer: Normalizer, config: dict) -> str:
+        """
+        Save feature normalisation means.
+        For sklearn models with rf_flatten_window=True, the norm params are
+        tiled to match the flat feature count [seq_len * n_features].
+        Layout is feature-major (matches DataPipeline._flatten_window):
+          feat0_lag(S-1)...feat0_lag0, feat1_lag(S-1)...feat1_lag0, ...
+        so each base feature's mean is repeated seq_len times.
+        """
+        mean = self._tile_norm_params(normalizer.feature_mean, config)
         path = os.path.join(self.output_dir, self.out["norm_features_mean"])
-        np.savetxt(path, normalizer.feature_mean)
+        np.savetxt(path, mean)
         return path
 
-    def _save_norm_std(self, normalizer: Normalizer) -> str:
+    def _save_norm_std(self, normalizer: Normalizer, config: dict) -> str:
+        """Same tiling as _save_norm_mean for standard deviations."""
+        std = self._tile_norm_params(normalizer.feature_std, config)
         path = os.path.join(self.output_dir, self.out["norm_features_std"])
-        np.savetxt(path, normalizer.feature_std)
+        np.savetxt(path, std)
         return path
+
+    def _tile_norm_params(self, params: np.ndarray, config: dict) -> np.ndarray:
+        """
+        Tile base norm params [F] → [seq_len * F] for flattened-window models.
+        Each base parameter is repeated seq_len times (feature-major).
+        For LSTM and non-flattened models returns params unchanged.
+        """
+        d = config.get("data", {})
+        if not d.get("rf_flatten_window", False):
+            return params
+        seq_len = d.get("sequence_length", 1)
+        # feature-major: tile each element seq_len times
+        # np.repeat([a,b,c], 3) → [a,a,a,b,b,b,c,c,c]
+        return np.repeat(params, seq_len)
 
     def _save_norm_target(self, normalizer: Normalizer) -> str:
         path = os.path.join(self.output_dir, self.out["norm_target_params"])
