@@ -151,6 +151,8 @@ def _run_pytorch(config: dict, pipeline: DataPipeline, loaders, device: torch.de
     viz.plot_predictions(evaluator.y_true, evaluator.y_pred)
 
     banner("STAGE 6 — Export")
+    # Inject base feature names for LSTM (no flattening)
+    config["data"]["feature_columns"] = pipeline.feature_cols
     exporter  = TrainingExporter(config)
     out_paths = exporter.export_all(pipeline.normalizer, history, metrics, config)
 
@@ -212,6 +214,9 @@ def _run_sklearn(config: dict, pipeline: DataPipeline):
     )
     model.save(best_path)
 
+    # Inject flat feature names so feature_names.txt has the full
+    # flattened column list (e.g. temp_outdoor_lag0…lagN) used by C++.
+    config["data"]["feature_columns"] = pipeline.flat_feature_names
     exporter  = TrainingExporter(config)
     out_paths = exporter.export_all(pipeline.normalizer, history, metrics, config)
 

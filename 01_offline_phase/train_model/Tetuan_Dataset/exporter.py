@@ -46,11 +46,12 @@ class TrainingExporter:
     ) -> dict:
         print("[Exporter] Saving training artefacts...")
         paths = {}
-        paths["norm_mean"]    = self._save_norm_mean(normalizer)
-        paths["norm_std"]     = self._save_norm_std(normalizer)
-        paths["norm_target"]  = self._save_norm_target(normalizer)
-        paths["training_log"] = self._save_training_log(history)
-        paths["report"]       = self._save_report(history, metrics, config)
+        paths["norm_mean"]     = self._save_norm_mean(normalizer)
+        paths["norm_std"]      = self._save_norm_std(normalizer)
+        paths["norm_target"]   = self._save_norm_target(normalizer)
+        paths["feature_names"] = self._save_feature_names(config)
+        paths["training_log"]  = self._save_training_log(history)
+        paths["report"]        = self._save_report(history, metrics, config)
         print("[Exporter] All artefacts saved:")
         for label, p in paths.items():
             print(f"  {label:<18} → {p}")
@@ -59,6 +60,31 @@ class TrainingExporter:
     # ------------------------------------------------------------------
     # Norm files
     # ------------------------------------------------------------------
+
+    def _save_feature_names(self, config: dict) -> str:
+        """
+        Save the resolved feature column names to feature_names.txt,
+        one name per line. Used by the C++ SystemC-AMS testbench to
+        load feature names without hardcoding them at compile time.
+
+        For sklearn models with rf_flatten_window=True, the file contains
+        the flat window column names (e.g. temp_outdoor_lag0 … lag11).
+        For LSTM and non-flattened models it contains the base feature names.
+
+        The pipeline stores the resolved names in config["data"]["feature_columns"]
+        after DataPipeline.build() has run, so we read from there.
+        If the key is absent (e.g. auto-detect path) we fall back gracefully.
+        """
+        # DataPipeline sets feature_columns on the config dict after resolution.
+        # For flat-window RF/XGB the Testbench needs flat_feature_names,
+        # but those are only available on the pipeline object at training time.
+        # We save base feature_columns here; the pipeline caller can override
+        # by passing pipeline.flat_feature_names explicitly if needed.
+        feature_cols = config.get("data", {}).get("feature_columns", [])
+        path = os.path.join(self.output_dir, "feature_names.txt")
+        with open(path, "w") as f:
+            f.write("\n".join(feature_cols))
+        return path
 
     def _save_norm_mean(self, normalizer: Normalizer) -> str:
         path = os.path.join(self.output_dir, self.out["norm_features_mean"])

@@ -4,6 +4,7 @@ deps/
 
 *.pkl
 *.onnx
+*.ubj
 
 # *.pt ignored because it can be large and is often a model checkpoint file that can be regenerated from code.
 *.pt
