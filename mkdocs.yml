@@ -1,8 +1,8 @@
 site_name: "SAMpLE"
 site_description: "End-to-end ML pipeline: raw time-series → trained model → SystemC-AMS TDF simulation via ONNX"
-site_author: "Andrei Albu — Politecnico di Torino / Dumarey Group"
-repo_url: https://github.com/andreialbu28/SystemC-Learning-
-repo_name: andreialbu28/SystemC-Learning-
+site_author: "Andrei Albu — Politecnico di Torino "
+repo_url: https://github.com/andreialbu28/SAMpLE
+repo_name: andreialbu28/SAMpLE
 edit_uri: ""
 
 theme:
@@ -98,4 +98,4 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/andreialbu28/SystemC-Learning-
+      link: https://github.com/andreialbu28/SAMpLE
