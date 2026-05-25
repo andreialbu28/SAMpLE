@@ -17,9 +17,9 @@ cd "${PROJECT_DIR}"
 # ─────────────────────────────────────────────────────────────
 # Path configuration — override via environment if needed
 # ─────────────────────────────────────────────────────────────
-: "${SYSTEMC_HOME:=deps/systemc-2.3.3}"
-: "${SYSTEMC_AMS_HOME:=deps/systemc-ams-2.3.4}"
-: "${ONNXRUNTIME_HOME:=/home/andrei28/FDL2026/deps/onnxruntime-linux-x64-1.20.0}"
+: "${SYSTEMC_HOME:=/usr/local/systemc}"
+: "${SYSTEMC_AMS_HOME:=/usr/local/systemc-ams}"
+: "${ONNXRUNTIME_HOME:=/home/albu/FDL2026/deps/onnxruntime-linux-x64-1.20.0}"
 
 echo "SYSTEMC_HOME     = ${SYSTEMC_HOME}"
 echo "SYSTEMC_AMS_HOME = ${SYSTEMC_AMS_HOME}"
@@ -51,7 +51,7 @@ mkdir -p build
 # Common flags
 # ─────────────────────────────────────────────────────────────
 CXXFLAGS=(
-    -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter
+    -std=c++14 -O2 -Wall -Wextra -Wno-unused-parameter
     -I"${PROJECT_DIR}/include"
     -I"${SYSTEMC_HOME}/include"
     -I"${SYSTEMC_AMS_HOME}/include"
@@ -123,8 +123,8 @@ build_rff(){
         -L"${SC_LIBDIR}"   -Wl,-rpath,"${SC_LIBDIR}"
         -lsystemc-ams -lsystemc -lpthread -lm
     )
-    echo "[compile] /home/andrei28/FDL2026/ONLINE_RFF_RLS_Tetuan/src/main.cpp"
-    g++ "${CXXFLAGS[@]}" -c /home/andrei28/FDL2026/ONLINE_RFF_RLS_Tetuan/src/main.cpp -o build/rff_main.o
+    echo "[compile] /home/albu/FDL2026/tests/ONLINE_RFF_RLS_Tetuan/src/main.cpp"
+    g++ "${CXXFLAGS[@]}" -c /home/albu/FDL2026/tests/ONLINE_RFF_RLS_Tetuan/src/main.cpp -o build/rff_main.o
     echo "[link]    build/rff_sim"
     g++ build/rff_main.o -o build/rff_sim "${RFF_LDFLAGS[@]}"
     echo "✅ RFF build OK"
@@ -141,9 +141,9 @@ case "${TARGET}" in
     lstm) build_lstm ;;
     arx)  build_arx  ;;
     rff)  build_rff  ;;
-    all)  build_rf; build_lstm; build_arx ;;
+    all)  build_rf; build_lstm; build_arx; build_rff ;;
     *)
-        echo "usage: bash build.sh [rf|lstm|arx|all]"
+        echo "usage: bash build.sh [rf|lstm|arx|rff|all]"
         exit 1
         ;;
 esac
@@ -153,3 +153,4 @@ echo "Run with:"
 [[ "${TARGET}" == "rf"   || "${TARGET}" == "all" ]] && echo "  ./build/rf_sim   --help"
 [[ "${TARGET}" == "lstm" || "${TARGET}" == "all" ]] && echo "  ./build/lstm_sim --help"
 [[ "${TARGET}" == "arx"  || "${TARGET}" == "all" ]] && echo "  ./build/arx_sim  --help"
+[[ "${TARGET}" == "rff"  || "${TARGET}" == "all" ]] && echo "  ./build/rff_sim  --help"

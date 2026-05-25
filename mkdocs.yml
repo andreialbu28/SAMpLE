@@ -1,1 +1,101 @@
-site_name: My Docs
+site_name: "SAMpLE"
+site_description: "End-to-end ML pipeline: raw time-series → trained model → SystemC-AMS TDF simulation via ONNX"
+site_author: "Andrei Albu — Politecnico di Torino / Dumarey Group"
+repo_url: https://github.com/andreialbu28/SystemC-Learning-
+repo_name: andreialbu28/SystemC-Learning-
+edit_uri: ""
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - scheme: default
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  font:
+    text: Inter
+    code: JetBrains Mono
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.indexes
+    - toc.integrate
+    - search.highlight
+    - search.suggest
+    - content.code.annotate
+    - content.code.copy
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - "Stage 0 — Preprocessing":
+    - preprocessing/index.md
+    - DataLoader: preprocessing/data_loader.md
+    - DataCleaner: preprocessing/data_cleaner.md
+    - FeatureEngineer: preprocessing/feature_engineer.md
+    - DataAnalyzer: preprocessing/analysis.md
+    - DataExporter: preprocessing/data_exporter.md
+    - Config Reference: preprocessing/config.md
+  - "Stage 1 — Training":
+    - offline_training/index.md
+    - DataPipeline: offline_training/data_pipeline.md
+    - BaseModel Interface: offline_training/base_model.md
+    - Models: offline_training/models.md
+    - Trainer (LSTM): offline_training/trainer.md
+    - Evaluator: offline_training/evaluation.md
+    - Exporter: offline_training/exporter.md
+    - Config Reference: offline_training/config.md
+  - "Stage 3 — Deployment":
+    - offline_deployment/index.md
+    - FeatureVector: offline_deployment/feature_vector.md
+    - NormParams: offline_deployment/norm_params.md
+    - ONNXPredictor: offline_deployment/onnx_predictor.md
+    - TDF Modules: offline_deployment/tdf_modules.md
+    - RunningMetrics: offline_deployment/running_metrics.md
+    - Testbench: offline_deployment/testbench.md
+    - SimConfig: offline_deployment/sim_config.md
+    - Build System: offline_deployment/build.md
+  - Reference:
+    - "Stage Contract": reference/contract.md
+    - "Validation Checks": reference/validation.md
+    - "Extending the System": reference/extending.md
+    - "Known Weaknesses": reference/weaknesses.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/andreialbu28/SystemC-Learning-
