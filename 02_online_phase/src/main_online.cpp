@@ -49,6 +49,7 @@
 // Ensemble / regime
 #include "hedge_ensemble_predictor.h"
 #include "ghmm_regime_predictor.h"
+
 // Non-linear, non-ARX
 #include "ekp_mlp_predictor.h"
 #include "krls_ald_predictor.h"
@@ -64,7 +65,7 @@
 #include <vector>
 
 #ifndef MODEL
-#define MODEL 1   // EW-RLS-ARX — best accuracy/robustness trade-off
+    #define MODEL 1   // EW-RLS-ARX — best accuracy/robustness trade-off
 #endif
 
 // ── backend selection ──────────────────────────────────────────────────────
@@ -179,7 +180,7 @@ int sc_main(int argc, char* argv[])
 {
     // ── 1. paths / params ──────────────────────────────────────────────────
     const std::string csv_path =
-        (argc > 1) ? argv[1] : "models/online/test_set.csv";
+        (argc > 1) ? argv[1] : "/home/albu/SAMpLE/tests/rf_AMS_only_based/rf_artifacts/test_set.csv";
 
     const std::string output_csv  =
         (argc > 2) ? argv[2] : "build/online_results.csv";
