@@ -180,8 +180,7 @@ int sc_main(int argc, char* argv[])
 {
     // ── 1. paths / params ──────────────────────────────────────────────────
     const std::string csv_path =
-        (argc > 1) ? argv[1] : "/home/albu/SAMpLE/tests/rf_AMS_only_based/rf_artifacts/test_set.csv";
-
+        (argc > 1) ? argv[1] : "/home/albu/SAMpLE/00_preprocessing_data/Tetuan_Dataset/preprocessing_phase_output/test_set.csv";
     const std::string output_csv  =
         (argc > 2) ? argv[2] : "build/online_results.csv";
 
@@ -191,7 +190,8 @@ int sc_main(int argc, char* argv[])
     // Must match feature_vector.h ordering (kNumFeatures = 11)
     const std::vector<std::string> feature_names = {
         "temp_outdoor", "humidity",   "wind_speed", "solar_rad", "rainfall",
-        "hour_sin",     "hour_cos",   "dow_sin",    "dow_cos",
+        "hour_sin",     "hour_cos",
+        "dow_sin",      "dow_cos",
         "month_sin",    "month_cos"
     };
 

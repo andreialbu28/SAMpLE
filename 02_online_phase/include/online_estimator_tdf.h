@@ -94,44 +94,36 @@ public:
     }
 
     void processing() override
+{
+    const rfsim::FeatureVector fv    = features_in    .read();
+    const double               truth = ground_truth_in.read();
+    const bool                 valid = valid_in       .read();
+
+    if (!valid)
     {
-        const rfsim::FeatureVector fv    = features_in    .read();
-        const double               truth = ground_truth_in.read();
-        const bool                 valid = valid_in       .read();
+        prediction_out  .write(last_pred_);
+        ground_truth_out.write(last_truth_);
+        abs_error_out   .write(last_abs_err_);
+        ready_out       .write(false);
+        return;
+    }
 
-        // ── invalid tick: replay last outputs, no learning ────────────────
-        if (!valid)
-        {
-            prediction_out  .write(last_pred_);
-            ground_truth_out.write(last_truth_);
-            abs_error_out   .write(last_abs_err_);
-            ready_out       .write(false);
-            return;
-        }
+    for (std::size_t i = 0; i < rfsim::kNumFeatures; ++i)
+        scratch_[i] = fv[i];
 
-        // ── copy FeatureVector → scratch ──────────────────────────────────
-        for (std::size_t i = 0; i < rfsim::kNumFeatures; ++i)
-            scratch_[i] = fv[i];
+    // 1. Push features (normalizza, prepara phi)
+    predictor_->push(scratch_);
 
-        // ── Step 1: push ──────────────────────────────────────────────────
-        predictor_->push(scratch_);
+    // 2. Aggiorna SEMPRE lo stato interno del modello con il ground truth
+    //    Questo riempie y_hist_, aggiorna normalizzatori, etc.
+    predictor_->update(truth);
 
-        // ── warm-up guard ─────────────────────────────────────────────────
-        if (!predictor_->ready())
-        {
-            prediction_out  .write(0.0);
-            ground_truth_out.write(truth);
-            abs_error_out   .write(0.0);
-            ready_out       .write(false);
-            ++ticks_warmup_;
-            return;
-        }
-
-        // ── Step 2: predict ───────────────────────────────────────────────
-        const double pred = predictor_->predict();
+    // 3. Solo se il modello è pronto, facciamo una previsione valida
+    if (predictor_->ready())
+    {
+        const double pred = predictor_->predict();   // usa lo stato aggiornato
         const double err  = std::abs(pred - truth);
 
-        // ── Step 3: emit ──────────────────────────────────────────────────
         last_pred_    = pred;
         last_truth_   = truth;
         last_abs_err_ = err;
@@ -141,11 +133,18 @@ public:
         abs_error_out   .write(err);
         ready_out       .write(true);
 
-        // ── Step 4: online update with ground truth ──────────────────────
-        predictor_->update(truth);
-
         ++num_predicted_;
     }
+    else
+    {
+        // Warm-up: emetti 0 ma ready=false, senza predizione
+        prediction_out  .write(0.0);
+        ground_truth_out.write(truth);
+        abs_error_out   .write(0.0);
+        ready_out       .write(false);
+        ++ticks_warmup_;
+    }
+}
 
     std::size_t      num_predicted() const { return num_predicted_; }
     std::size_t      ticks_warmup()  const { return ticks_warmup_;  }

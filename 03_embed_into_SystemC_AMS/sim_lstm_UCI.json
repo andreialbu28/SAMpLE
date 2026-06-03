@@ -1,0 +1,34 @@
+{
+    "model": {
+        "type":             "lstm",
+        "artifacts_dir":    "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm",
+        "onnx_path":        "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm/lstm_model.onnx",
+        "norm_mean_path":   "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm/norm_features_mean.txt",
+        "norm_std_path":    "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm/norm_features_std.txt",
+        "norm_target_path": "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm/norm_target_params.txt"
+    },
+
+    "dataset": {
+        "csv_path":           "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm/test_set.csv",
+        "target_col":         "Appliances",
+        "feature_names_file": "/home/albu/SAMpLE/01_offline_phase/train_model/UCI_appliances_dataset/training_output_lstm/feature_names.txt",
+        "feature_names":      []
+    },
+
+    "simulation": {
+        "period_sec":  600.0,
+        "max_samples": -1,
+        "output_csv":  "/home/albu/SAMpLE/03_embed_into_SystemC_AMS/predictions_lstm.csv"
+    },
+
+    "validation": {
+        "error_threshold": 150.0,
+        "target_min":      10.0,
+        "target_max":      1080.0
+    },
+
+    "debug": {
+        "every_n_samples": 100,
+        "verbose":         false
+    }
+}

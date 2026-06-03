@@ -8,7 +8,7 @@ cd "${PROJECT_DIR}"
 
 : "${SYSTEMC_HOME:=/usr/local/systemc}"
 : "${SYSTEMC_AMS_HOME:=/usr/local/systemc-ams}"
-: "${ONNXRUNTIME_HOME:=${HOME}/FDL2026/deps/onnxruntime-linux-x64-1.20.0}"
+: "${ONNXRUNTIME_HOME:=${HOME}/SAMpLE/deps/onnxruntime-linux-x64-1.20.0}"
 
 echo "SYSTEMC_HOME     = ${SYSTEMC_HOME}"
 echo "SYSTEMC_AMS_HOME = ${SYSTEMC_AMS_HOME}"
