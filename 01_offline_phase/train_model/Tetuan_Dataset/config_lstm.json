@@ -7,9 +7,14 @@
   "data": {
     "target_column": "zone1_power",
 
-    "exclude_columns": ["zone2_power", "zone3_power", "total_power",
-                        "hour", "day_of_week", "month", "day_of_year",
-                        "day_of_year_sin", "day_of_year_cos"],
+    "exclude_columns": [
+      "zone2_power", "zone3_power", "total_power",
+      "hour", "day_of_week", "month", "day_of_year",
+      "day_of_year_sin", "day_of_year_cos",
+      "day_of_week_sin", "day_of_week_cos"
+    ],
+
+    "_note_exclude": "day_of_week_sin/cos dropped: auto_cyclical already generates dayofweek_sin/cos from timestamp, making the CSV columns redundant. Reduces features 14 → 12.",
 
     "auto_cyclical": [
       { "accessor": "hour",      "period": 24 },
@@ -18,7 +23,7 @@
     ],
     "add_is_weekend": true,
 
-    "_note_lags": "No lag_target_steps here — keeps n_features stable so saved LSTM weights remain compatible across runs.",
+    "_note_lags": "No lag_target_steps — future work. Keeps n_features fixed so ONNX graph and C++ buffer sizes stay stable across retraining runs.",
 
     "sequence_length": 36,
     "test_size":       0.15,
@@ -27,9 +32,9 @@
 
   "model": {
     "type":          "lstm",
-    "hidden_size":   64,
+    "hidden_size":   32,
     "num_layers":    2,
-    "dropout":       0.3,
+    "dropout":       0.4,
     "bidirectional": true
   },
 
@@ -37,14 +42,17 @@
     "epochs":                   150,
     "batch_size":               256,
     "learning_rate":            0.0003,
-    "weight_decay":             0.0005,
+    "weight_decay":             0.001,
     "grad_clip_norm":           0.5,
-    "early_stopping_patience":  25,
+    "early_stopping_patience":  12,
     "warmup_epochs":            5,
+
+    "_note_scheduler": "ReduceLROnPlateau not yet implemented in trainer.py — CosineAnnealingWarmRestarts is what actually runs. T_0=30 keeps the first restart beyond the expected early-stop horizon (~epoch 17), so the LR follows one clean cosine decay without a disruptive jump.",
+
     "lr_scheduler": {
-      "type":   "CosineAnnealingWarmRestarts",
-      "T_0":    15,
-      "T_mult": 2,
+      "type":    "CosineAnnealingWarmRestarts",
+      "T_0":     30,
+      "T_mult":  1,
       "eta_min": 1e-6
     }
   },

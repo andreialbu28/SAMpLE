@@ -115,7 +115,7 @@ static std::unique_ptr<Predictor> make_predictor()
     //   Tetuan 10-min → 144 ticks/day, 1008 ticks/week
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
-        /*eta*/          1.0,
+        /*eta*/          0.8,
         /*daily_lag*/    144,
         /*weekly_lag*/   1008,
         /*hour_sin_idx*/ 5,    // must match feature_vector.h ordering

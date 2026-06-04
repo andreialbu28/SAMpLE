@@ -145,6 +145,22 @@ def _run_pytorch(config: dict, pipeline: DataPipeline, loaders, device: torch.de
         config["paths"]["output_dir"],
         config["outputs"]["best_model_filename"]
     )
+
+    banner("STAGE 4b — ONNX Export")
+    # Save test set CSV for C++ testbench (LSTM path)
+    import pandas as pd
+    X_test_raw = (pipeline.X_test_flat * pipeline.normalizer.feature_std
+                + pipeline.normalizer.feature_mean)
+    y_test_raw = pipeline.normalizer.inverse_transform_y(pipeline.y_test_flat)
+    df_test_out = pd.DataFrame(X_test_raw, columns=pipeline.feature_cols)
+    df_test_out[config["data"]["target_column"]] = y_test_raw
+    test_csv = os.path.join(config["paths"]["output_dir"], "test_set.csv")
+    df_test_out.to_csv(test_csv, index=False)
+    print(f"[LSTM] Test set saved ({len(df_test_out):,} rows) → {test_csv}")
+
+    if hasattr(model, "export_onnx"):
+        model.export_onnx(n_features_actual=pipeline.n_features)
+
     model.load_state_dict(torch.load(best_path, map_location=device))
     print(f"[Evaluation] Best weights loaded from {best_path}")
     evaluator = Evaluator(model, pipeline.normalizer, config, device)

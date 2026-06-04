@@ -93,57 +93,45 @@ public:
                   << ", timestep=" << ts_ << " s\n";
     }
 
-    void processing() override
+  void processing() override
 {
     const rfsim::FeatureVector fv    = features_in    .read();
     const double               truth = ground_truth_in.read();
     const bool                 valid = valid_in       .read();
 
-    if (!valid)
-    {
-        prediction_out  .write(last_pred_);
-        ground_truth_out.write(last_truth_);
-        abs_error_out   .write(last_abs_err_);
-        ready_out       .write(false);
-        return;
-    }
+    if (!valid) { /* replay */ return; }
 
     for (std::size_t i = 0; i < rfsim::kNumFeatures; ++i)
         scratch_[i] = fv[i];
 
-    // 1. Push features (normalizza, prepara phi)
     predictor_->push(scratch_);
 
-    // 2. Aggiorna SEMPRE lo stato interno del modello con il ground truth
-    //    Questo riempie y_hist_, aggiorna normalizzatori, etc.
-    predictor_->update(truth);
-
-    // 3. Solo se il modello è pronto, facciamo una previsione valida
-    if (predictor_->ready())
+    if (!predictor_->ready())
     {
-        const double pred = predictor_->predict();   // usa lo stato aggiornato
-        const double err  = std::abs(pred - truth);
-
-        last_pred_    = pred;
-        last_truth_   = truth;
-        last_abs_err_ = err;
-
-        prediction_out  .write(pred);
-        ground_truth_out.write(truth);
-        abs_error_out   .write(err);
-        ready_out       .write(true);
-
-        ++num_predicted_;
-    }
-    else
-    {
-        // Warm-up: emetti 0 ma ready=false, senza predizione
+        predictor_->update(truth);    // ← ADD THIS LINE: fills y_hist_ during warm-up
         prediction_out  .write(0.0);
         ground_truth_out.write(truth);
         abs_error_out   .write(0.0);
         ready_out       .write(false);
         ++ticks_warmup_;
+        return;
     }
+
+    // predict() runs BEFORE update() — y_hist_[0] is still y(t-1) here
+    const double pred = predictor_->predict();
+    const double err  = std::abs(pred - truth);
+
+    last_pred_    = pred;
+    last_truth_   = truth;
+    last_abs_err_ = err;
+
+    prediction_out  .write(pred);
+    ground_truth_out.write(truth);
+    abs_error_out   .write(err);
+    ready_out       .write(true);
+
+    predictor_->update(truth);        // ← KEEP HERE: now pushes y(t) for next tick
+    ++num_predicted_;
 }
 
     std::size_t      num_predicted() const { return num_predicted_; }
