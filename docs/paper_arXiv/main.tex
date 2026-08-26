@@ -1,0 +1,74 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{comment}
+\usepackage{hyperref}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{dirtree}
+\usepackage{soul}
+\usepackage{pifont}
+\usepackage{tikz}
+\usepackage{multirow}
+\usepackage{color, colortbl}	
+\usepackage{amssymb}
+\usepackage{soul}
+\usepackage{makecell}
+
+\newcommand{\xmark}{\ding{55}}
+
+
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbset{colback=white, boxrule=0.4pt, arc=2pt, left=2pt, right=2pt, top=2pt, bottom=2pt}
+
+\definecolor{LightCyan}{rgb}{0.88,1,1}
+\newcommand{\yes}{\ding{51}}
+\newcommand{\no}{\ding{55}}
+\usepackage[a4paper, total={184mm,239mm}]{geometry}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+
+\newcommand{\andrei}[1]{\textcolor{Emerald}{[\textbf{Andrei}: #1]}}
+\newcommand{\sara}[1]{\textcolor{OrangeRed}{[\textbf{Sara}: #1]}}
+
+\renewcommand{\baselinestretch}{0.975}
+
+\IEEEoverridecommandlockouts
+\IEEEpubid{\makebox[\columnwidth]{
+979-8-3195-3997-7/26/\$31.00~\copyright2026
+IEEE \hfill} \hspace{\columnsep}\makebox[\columnwidth]{ }}
+
+\begin{document}
+\bstctlcite{IEEEexample:BSTcontrol}
+\title{SAMpLE: A SystemC-AMS Machine LEarning-based Framework for Virtual Prototyping
+ \thanks{This work has received funding from the European Chips
+Joint Undertaking under Framework Partnership Agreement
+No. 101139789 (HAL4SDV).}
+}
+
+
+\input{text/authors}
+\maketitle
+\input{text/00-abstract}
+
+\begin{IEEEkeywords}
+SystemC-AMS, Virtual Prototyping, Machine Learning, Timed Dataflow (TDF), Hardware/Software Co-Design.
+\end{IEEEkeywords}
+\input{text/01-introduction}
+\input{text/02-background}
+\input{text/03-methods}
+\input{text/04_results_new}
+\input{text/05-conclusions}
+\newpage
+\bibliographystyle{IEEEtran}
+
+
+\bibliography{references}
+
+\end{document}

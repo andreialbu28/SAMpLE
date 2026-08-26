@@ -16,22 +16,17 @@
  *     6    OnlineGBTPredictor     online_gbt_predictor.h    O(T)
  *     7    OnlineGPPredictor      online_gp_predictor.h     O(W³/amortised)
  *
- * Build examples:
+ * Config-driven via config_online.json (argv[1], default = "config_online.json").
+ * Forecast horizon controlled by the "forecast" block in the JSON.
  *
- *   # EW-RLS-ARX (default)
- *   g++ -std=c++14 -O2 -DMODEL=1 \
- *       -I${SYSTEMC_HOME}/include -I${SYSTEMC_AMS_HOME}/include -Iinclude \
- *       src/main_online.cpp \
- *       -L${SYSTEMC_HOME}/lib-linux64     -lsystemc \
- *       -L${SYSTEMC_AMS_HOME}/lib-linux64 -lsystemc-ams \
- *       -o build/online_sim
+ * Build:
+ *   bash build.sh online                     # MODEL=1
+ *   ONLINE_MODEL=2 bash build.sh online      # MODEL=2 (Hedge)
  *
- *   # Online-GP
- *   g++ ... -DMODEL=7 ... -o build/online_sim
- *
- * Or use build.sh:
- *   bash build.sh online               # MODEL=1
- *   ONLINE_MODEL=7 bash build.sh online  # MODEL=7
+ * Run:
+ *   ./build/online_sim                       # reads config_online.json
+ *   ./build/online_sim config_online.json
+ *   ./build/online_sim my_config.json
  *
  * No ONNX Runtime needed for any backend.
  *****************************************************************************/
@@ -40,8 +35,8 @@
 #include "feature_vector.h"
 #include "ams_data_source.h"
 #include "sink_tdf.h"
-
 #include "online_estimator_tdf.h"
+#include "online_config.h"
 
 // ARX family
 #include "nlms_arx_predictor.h"
@@ -49,7 +44,6 @@
 // Ensemble / regime
 #include "hedge_ensemble_predictor.h"
 #include "ghmm_regime_predictor.h"
-
 // Non-linear, non-ARX
 #include "ekp_mlp_predictor.h"
 #include "krls_ald_predictor.h"
@@ -68,7 +62,7 @@
     #define MODEL 1   // EW-RLS-ARX — best accuracy/robustness trade-off
 #endif
 
-// ── backend selection ──────────────────────────────────────────────────────
+// ── backend type alias ─────────────────────────────────────────────────────
 #if   MODEL == 0
     using Predictor = NLMSARXPredictor;
 #elif MODEL == 1
@@ -89,11 +83,10 @@
     #error "Unknown MODEL value. Valid range: 0–7"
 #endif
 
-// ── helper: construct the right predictor for the selected backend ─────────
+// ── predictor factory ──────────────────────────────────────────────────────
 static std::unique_ptr<Predictor> make_predictor()
 {
-#if   MODEL == 0
-    // NLMS-ARX: lightest baseline, O(d) per tick
+#if MODEL == 0
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*na*/           4,
@@ -101,7 +94,6 @@ static std::unique_ptr<Predictor> make_predictor()
         /*norm_warmup*/  16));
 
 #elif MODEL == 1
-    // EW-RLS-ARX: fast convergence + seasonal forgetting, O(d²) per tick
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*na*/           4,
@@ -110,19 +102,15 @@ static std::unique_ptr<Predictor> make_predictor()
         /*norm_warmup*/  16));
 
 #elif MODEL == 2
-    // Hedge-Ensemble: persistence/daily/weekly/trend/hour-mean experts
-    // daily_lag and weekly_lag MUST match your sampling rate:
-    //   Tetuan 10-min → 144 ticks/day, 1008 ticks/week
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*eta*/          0.8,
         /*daily_lag*/    144,
         /*weekly_lag*/   1008,
-        /*hour_sin_idx*/ 5,    // must match feature_vector.h ordering
+        /*hour_sin_idx*/ 5,
         /*hour_cos_idx*/ 6));
 
 #elif MODEL == 3
-    // GHMM-Regime: online HMM with per-state linear ARX experts
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*num_states*/   3,
@@ -131,8 +119,6 @@ static std::unique_ptr<Predictor> make_predictor()
         /*norm_warmup*/  24));
 
 #elif MODEL == 4
-    // EKF-MLP: single-hidden-layer MLP trained online via Extended Kalman Filter
-    // W = H*(nu+1) + (H+1) weights; P is W×W → O(W²) per tick
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*hidden*/       8,
@@ -143,8 +129,6 @@ static std::unique_ptr<Predictor> make_predictor()
         /*seed*/         7u));
 
 #elif MODEL == 5
-    // KRLS-ALD: kernel RLS with sparsification; non-ARX, non-linear
-    // gamma ≈ 0.5/num_features is a sensible starting point
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*gamma*/        0.05,
@@ -153,7 +137,6 @@ static std::unique_ptr<Predictor> make_predictor()
         /*norm_warmup*/  16));
 
 #elif MODEL == 6
-    // Online-GBT: gradient-boosted regression stumps; non-ARX, non-linear
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*num_stumps*/   30,
@@ -163,8 +146,6 @@ static std::unique_ptr<Predictor> make_predictor()
         /*seed*/         12345u));
 
 #elif MODEL == 7
-    // Online-GP: sliding-window exact GP; non-ARX, yields predictive variance
-    // Cholesky cost is O(W³) at each update — keep window small (≤200)
     return std::unique_ptr<Predictor>(new Predictor(
         /*num_features*/ rfsim::kNumFeatures,
         /*window*/       100,
@@ -178,16 +159,19 @@ static std::unique_ptr<Predictor> make_predictor()
 // ── sc_main ────────────────────────────────────────────────────────────────
 int sc_main(int argc, char* argv[])
 {
-    // ── 1. paths / params ──────────────────────────────────────────────────
-    const std::string csv_path =
-        (argc > 1) ? argv[1] : "/home/albu/SAMpLE/00_preprocessing_data/Tetuan_Dataset/preprocessing_phase_output/test_set.csv";
-    const std::string output_csv  =
-        (argc > 2) ? argv[2] : "build/online_results.csv";
+    // ── 1. load config ─────────────────────────────────────────────────────
+    const std::string cfg_path =
+        (argc > 1) ? argv[1] : "config_online.json";
 
-    const std::string target_col  = "zone1_power";
-    const double      timestep_s  = 600.0;   // 10-minute Tetuan interval
+    OnlineCfg cfg;
+    try {
+        cfg = OnlineConfigLoader::load(cfg_path);
+    } catch (const std::exception& e) {
+        std::cerr << "[main] FATAL: " << e.what() << "\n";
+        return 1;
+    }
 
-    // Must match feature_vector.h ordering (kNumFeatures = 11)
+    // Feature names must match feature_vector.h ordering (kNumFeatures = 11)
     const std::vector<std::string> feature_names = {
         "temp_outdoor", "humidity",   "wind_speed", "solar_rad", "rainfall",
         "hour_sin",     "hour_cos",
@@ -195,63 +179,104 @@ int sc_main(int argc, char* argv[])
         "month_sin",    "month_cos"
     };
 
-    // ── 2. load test set ───────────────────────────────────────────────────
-    std::vector<TestSample> samples =
-        CSVLoader::load(csv_path, feature_names, target_col);
+    // ── 2. print startup banner ────────────────────────────────────────────
+    std::cout << "════════════════════════════════════════════════════════\n"
+              << "  Online ML Testbench  (MODEL=" << MODEL << " — "
+              << make_predictor()->backend_name() << ")\n"
+              << "════════════════════════════════════════════════════════\n"
+              << "[Config]  " << cfg_path                          << "\n"
+              << "[Input]   " << cfg.input_csv                     << "\n"
+              << "[Output]  " << cfg.output_csv                    << "\n"
+              << "[Target]  " << cfg.target_col                    << "\n"
+              << "[Period]  " << cfg.timestep_sec << " s\n";
+    if (cfg.forecast.enabled)
+        std::cout << "[Forecast] horizon=" << cfg.forecast.horizon_steps
+                  << " steps  weekly_lag=" << cfg.forecast.weekly_lag
+                  << "  mode=" << cfg.forecast.feature_mode << "\n";
+    else
+        std::cout << "[Forecast] disabled\n";
+    std::cout << "════════════════════════════════════════════════════════\n";
 
-    // ── 3. build modules ───────────────────────────────────────────────────
-    AMS_DataSource source("source", samples, timestep_s);
+    // ── 3. load test set ───────────────────────────────────────────────────
+    std::vector<TestSample> samples;
+    try {
+        samples = CSVLoader::load(cfg.input_csv, feature_names, cfg.target_col);
+    } catch (const std::exception& e) {
+        std::cerr << "[main] FATAL: cannot load CSV — " << e.what() << "\n";
+        return 1;
+    }
+    if (samples.empty()) {
+        std::cerr << "[main] FATAL: CSV loaded 0 samples\n";
+        return 1;
+    }
+    std::cout << "[main] loaded " << samples.size() << " test samples\n";
+
+    // ── 4. instantiate modules ─────────────────────────────────────────────
+    AMS_DataSource source(
+        "source",
+        std::move(samples),
+        cfg.timestep_sec,
+        cfg.forecast);                          // forecast config passed here
 
     OnlineEstimatorTDF<Predictor> estimator(
-        "estimator", make_predictor(), timestep_s);
+        "estimator", make_predictor(), cfg.timestep_sec);
 
     mlsim::Sink_TDF sink(
         "sink",
-        output_csv,
-        target_col,
-        timestep_s,
+        cfg.output_csv,
+        cfg.target_col,
+        cfg.timestep_sec,
         /*error_threshold*/ 0.0,
         /*debug_every*/     0,
         /*debug_verbose*/   false);
 
-    // ── 4. signals ─────────────────────────────────────────────────────────
+    // ── 5. signals ─────────────────────────────────────────────────────────
     sca_tdf::sca_signal<rfsim::FeatureVector> sig_features;
     sca_tdf::sca_signal<double>               sig_truth;
-    sca_tdf::sca_signal<bool>                 sig_valid;
-    sca_tdf::sca_signal<double>               sig_pred;
     sca_tdf::sca_signal<double>               sig_truth_out;
+    sca_tdf::sca_signal<double>               sig_pred;
     sca_tdf::sca_signal<double>               sig_abserr;
+    sca_tdf::sca_signal<bool>                 sig_valid;
     sca_tdf::sca_signal<bool>                 sig_ready;
+    sca_tdf::sca_signal<bool>                 sig_fc_src;  // source → estimator
+    sca_tdf::sca_signal<bool>                 sig_fc_est;  // estimator → sink
 
-    // ── 5. wiring ──────────────────────────────────────────────────────────
+    // ── 6. wiring ──────────────────────────────────────────────────────────
     source.features_out    (sig_features);
     source.ground_truth_out(sig_truth);
     source.valid_out       (sig_valid);
+    source.is_forecast_out (sig_fc_src);        // NEW
 
     estimator.features_in    (sig_features);
     estimator.ground_truth_in(sig_truth);
     estimator.valid_in       (sig_valid);
+    estimator.is_forecast_in (sig_fc_src);      // NEW
     estimator.prediction_out (sig_pred);
     estimator.ground_truth_out(sig_truth_out);
     estimator.abs_error_out  (sig_abserr);
     estimator.ready_out      (sig_ready);
+    estimator.is_forecast_out(sig_fc_est);      // NEW
 
     sink.prediction_in  (sig_pred);
     sink.ground_truth_in(sig_truth_out);
     sink.abs_error_in   (sig_abserr);
     sink.ready_in       (sig_ready);
+    sink.is_forecast_in (sig_fc_est);           // NEW
 
-    // ── 6. run ─────────────────────────────────────────────────────────────
-    std::cout << "[main] online backend = "
-              << estimator.predictor()->backend_name()
-              << "  (MODEL=" << MODEL << ")\n"
-              << "[main] input  = " << csv_path   << "\n"
-              << "[main] output = " << output_csv << "\n";
-
+    // ── 7. run ─────────────────────────────────────────────────────────────
     sc_core::sc_start();
 
-    std::cout << "[main] predicted " << estimator.num_predicted()
-              << " samples, warm-up ticks " << estimator.ticks_warmup() << "\n";
+    std::cout << "\n[main] ── simulation complete ────────────────────────\n"
+              << "[main] backend        : "
+              << estimator.predictor()->backend_name() << "\n"
+              << "[main] test predicted : " << estimator.num_predicted()  << "\n"
+              << "[main] forecast steps : " << estimator.num_forecast()   << "\n"
+              << "[main] warm-up ticks  : " << estimator.ticks_warmup()   << "\n"
+              << "[main] output CSV     : " << cfg.output_csv             << "\n";
+
+    if (cfg.forecast.enabled && estimator.num_forecast() > 0)
+        std::cout << "[main] plot           : "
+                  << "python3 scripts/plot_online.py " << cfg.output_csv  << "\n";
 
     return 0;
 }

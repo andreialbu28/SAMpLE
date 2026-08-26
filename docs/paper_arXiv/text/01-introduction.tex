@@ -1,0 +1,25 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Machine Learning (ML) techniques are increasingly adopted in embedded-system design to approximate complex behaviours that are difficult to capture with analytical models or traditional simulation approaches, including power consumption, sensor dynamics, ageing effects, and fault prediction \cite{Intro_00, Intro_01, Intro_02}. Compared to conventional modeling techniques, ML-based surrogates provide a favourable trade-off between accuracy, computational cost, and data-driven adaptability, making them increasingly relevant in system-level virtual prototyping.
+
+Despite this trend, virtual platform languages, such as SystemC and its extensions, do not provide a native or standardized mechanism for integrating ML models into simulation semantics~\cite{Intro_04, Intro_05}. As a result, ML integration requires manual integration or on external, ad-hoc extensions layered on top of the simulation infrastructure. Existing approaches are therefore fragmented and tool-specific: ML inference is embedded into custom TLM interfaces targeting fixed application domains~\cite{Intro_08}, delegated to external Python runtimes with strong toolchain coupling~\cite{Intro_06}, or manually re-implemented in C++ at the cost of significant engineering effort and limited model portability. These limitations hinder systematic integration of heterogeneous ML techniques within a unified simulation environment.
+
+This work introduces \textbf{SAMpLE} (\textit{Systemc-Ams Machine LEarning-based framework for virtual prototyping}), a framework that enables direct execution of ML models as native TDF  components. The goal of SAMpLE is to extend SystemC-based virtual platforms with support for ML models that can either \emph{learn online}, adapting incrementally sample-by-sample during simulation execution, or be \emph{trained offline} and loaded into the simulation via ONNX at elaboration time.
+ 
+TDF was chosen as its semantics naturally aligns with ML inference: both operate on causal, sample-driven execution, where fixed-size input vectors are transformed into outputs at discrete activation steps. This equivalence allows ML models to be executed directly within the \texttt{processing()} semantics of TDF, removing the need for co-simulation layers, inter-process communication, or model translation.
+
+SAMpLE implements this integration through a lightweight module abstraction that decouples simulation semantics from inference execution. The framework provides two interchangeable back-ends: 
+\begin{enumerate}
+    \item \emph{ONLINE backend}: a native C++ implementation designed for light-weight models and online-adaptive learning algorithms, tightly integrated with the SystemC-AMS simulation kernel;
+    \item \emph{OFFLINE backend}: an ONNX Runtime-based implementation \cite{ONNX} that enables transparent deployment and load of models trained using heterogeneous ML frameworks, e.g., PyTorch, TensorFlow, and scikit-learn \cite{PyTorch,TensorFlow,Scikit-learn}.
+\end{enumerate}
+Both backends conform to a unified interface, enabling heterogeneous ML models to coexist and run under identical SystemC-AMS simulation conditions.
+
+The main contributions of this work are thus as follows:
+\begin{itemize}
+    \item A native integration methodology that \emph{embeds ML models directly within SystemC-AMS TDF semantics}, eliminating the need for external co-simulation frameworks, middleware layers, or manual model translation;
+    \item A \emph{unified \texttt{MLModule} abstraction} that separates simulation behavior from inference execution, enabling interchangeable ML backends within a single simulation environment;
+    \item A \emph{dual-backend architecture} supporting both lightweight native C++ implementations and portable ONNX-based deployment of models trained using heterogeneous ML frameworks;
+    \item An \emph{open-source reproducible evaluation framework} and Language Reference Manual (LRM)-compliant lifecycle management infrastructure supporting deterministic dataset handling, CSV-driven experimentation, and cross-framework model parity verification \cite{sample_tool}. 
+\end{itemize}

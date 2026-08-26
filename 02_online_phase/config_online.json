@@ -1,0 +1,13 @@
+{
+  "input_csv":    "/home/albu/SAMpLE/00_preprocessing_data/Tetuan_Dataset/preprocessing_phase_output/test_set.csv",
+  "output_csv":   "build/online_results.csv",
+  "target_col":   "zone1_power",
+  "timestep_sec": 600.0,
+
+  "forecast": {
+    "enabled":       true,
+    "horizon_steps": 5000,
+    "weekly_lag":    1008,
+    "feature_mode":  "seasonal_replay"
+  }
+}

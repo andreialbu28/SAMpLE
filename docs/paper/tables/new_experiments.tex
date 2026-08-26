@@ -1,0 +1,104 @@
+
+\begin{table*}[th]
+\centering
+\caption{\textcolor{red}{Training and simulation fidelity results for offline (top) and online (bottom). Chronological test split 15\,\% for offline (2\,954 UCI / 7\,855 Tetuan
+         samples) and 20\,\% for online (3\,947 UCI / 10\,484 Tetuan samples). Time is: CPU training time plus simulation time on the sole test set in offline training, and wall-clock simulation time in online training.  RMSE and MAE are in Wh (UCI) and W (Tetuan).}}
+\label{tab:offline-sim}{
+%\resizebox{\columnwidth}{!}{%
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{cl
+  >{\centering\arraybackslash}p{3.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{5.0em}
+  >{\centering\arraybackslash}p{3.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{5.0em}
+}
+\toprule
+Training& \multicolumn{4}{c}{\textbf{UCI Appliances}}
+& \multicolumn{4}{c}{\textbf{Tetuan City}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Type&\textbf{Model}
+  & $\mathbf{R^{2}}$ & \textbf{RMSE} & \textbf{MAE} & \textbf{Time}
+  & $\mathbf{R^{2}}$ & \textbf{RMSE} & \textbf{MAE} & \textbf{Time} \\
+\midrule
+\multicolumn{9}{l}{\textit{Offline training (Python)}} \\[1pt]
+ARX  & \textbf{0.278} & \textbf{77.3} & \textbf{42.94} & 0.02\,s
+     & \textbf{0.986} & \textbf{721.6} & \textbf{503.4} & 0.6\,s  \\
+XGB  & 0.235          & 79.6          & 48.36          & 0.1\,s
+     & 0.985          & 755.4          & 535.9          & 2.9\,s  \\
+RF   & 0.148          & 83.9          & 59.3          & 0.6\,s
+     & 0.974          & 984.1          & 708.66          & 8.1\,s  \\
+\midrule
+\multicolumn{9}{l}{\textit{Simulation fidelity (SystemC-AMS TDF)}} \\[1pt]
+ARX  & 0.278               & 77.3  & 42.94 & 0.206 s
+     & 0.986               & 721.6 & 503.9 & 0.343 s\\
+XGB  & 0.238               & 79.8  & 48.36 & 0.209 s
+     & 0.985               & 755.4 & 535.9 & 0.350 s \\
+RF   & 0.148               & 83.9  & 59.32 & 0.262 s
+     & 0.974               & 984.1 & 708.66 & 1.478 s \\
+\bottomrule
+\multicolumn{9}{l}{\vspace{0.5em}\footnotesize
+  \textbf{Bold}: best per metric per dataset.}
+\end{tabular}%
+}
+\end{table*}
+
+% ----------------------------------------------------------------
+% TABLE 2 — Online adaptive forecasting
+% Single-column float; resized to \columnwidth.
+% ----------------------------------------------------------------
+\begin{table*}[th]
+\centering
+\caption{Online adaptive forecasting results. Chronological 20\,\%
+         test split (3\,947 UCI / 10\,484 Tetuan samples); time =
+         wall-clock simulation time. RMSE and MAE in Wh (UCI) and
+         W (Tetuan). All backends run inside a single
+         \texttt{OnlineEstimatorTDF} block, selected at compile time.}
+\label{tab:online}{
+%\resizebox{\columnwidth}{!}{%
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{l
+  >{\centering\arraybackslash}p{3.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{5.0em}
+  >{\centering\arraybackslash}p{3.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{4.8em}
+  >{\centering\arraybackslash}p{5.0em}
+}
+\toprule
+& \multicolumn{4}{c}{\textbf{UCI Appliances}}
+& \multicolumn{4}{c}{\textbf{Tetuan City}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+\textbf{Model}
+  & $\mathbf{R^{2}}$ & \textbf{RMSE} & \textbf{MAE} & \textbf{Time}
+  & $\mathbf{R^{2}}$ & \textbf{RMSE} & \textbf{MAE} & \textbf{Time} \\
+\midrule
+Hedge Ensemble & \textbf{0.879} & \textbf{31.5} & \textbf{7.0}  & 9\,ms
+               & 0.992  & 550.12   & 369.71   & 22.29 ms    \\
+NLMS-ARX       & 0.763          & 43.2          & 20.8          & 9\,ms
+               & \textbf{0.9961}& \textbf{383.2}& \textbf{267.7}& 48\,ms     \\
+Online-GP      & 0.741          & 45.2          & 21.7          & 768\,ms
+               & 0.9858         & 736.4         & 484.7         & 3\,602\,ms \\
+EW-RLS-ARX     & 0.648          & 52.6          & 17.1          & 10\,ms
+               & 0.9954         & 416.9         & 298.9         & 49\,ms     \\
+GHMM           & 0.595          & 56.0          & 23.8          & 9\,ms
+               & 0.9960         & 391.7         & 285.8         & 46\,ms     \\
+GBT            & 0.565          & 58.5          & 28.2          & 9\,ms
+               & 0.9326         & 1\,601.8      & 1\,322.6      & 45\,ms     \\
+EKF-MLP        & 0.472          & 64.4          & 32.9          & 81\,ms
+               & 0.9689         & 1\,087.7      & 771.1         & 313\,ms    \\
+KRLS-ALD       & 0.268          & 75.9          & 38.1          & 45\,ms
+               & 0.8883         & 2\,062.1      & 1\,578.6      & 222\,ms    \\
+\bottomrule
+\multicolumn{9}{l}{\footnotesize
+  \textbf{Bold}: best confirmed result per dataset.}
+\end{tabular}%
+}% end resizebox
+\end{table*}

@@ -1,0 +1,9 @@
+\section{Conclusion}
+\label{sec:conclusion}
+ 
+This paper presented SAMpLE, an open-source SystemC-AMS framework that integrates ML inference and online learning as native TDF citizens, removing the ad-hoc integration layer that fragments ML-enabled virtual prototyping.
+
+Experimental results show that SAMpLE's in-simulation predictions closely match Python-based evaluations, with only minor cross-environment discrepancies, confirming the effectiveness of the ONNX parity guarantees enforced at construction time. Through the unified \texttt{IMLModel} abstraction, heterogeneous model families are compared under identical SystemC-AMS scheduling, dataset partitions, and metric pipelines.
+
+Future work will extend SAMpLE with heterogeneous model ensembles, uncertainty-aware inference through confidence-aware TDF interfaces, and validation on larger virtual platforms for design space exploration.
+

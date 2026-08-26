@@ -39,6 +39,7 @@ public:
     sca_tdf::sca_in<double> ground_truth_in;
     sca_tdf::sca_in<double> abs_error_in;
     sca_tdf::sca_in<bool>   ready_in;
+    sca_tdf::sca_in<bool>   is_forecast_in;   
 
     Sink_TDF(sc_core::sc_module_name name,
              const std::string&      output_csv,
@@ -52,6 +53,7 @@ public:
         ground_truth_in("ground_truth_in"),
         abs_error_in   ("abs_error_in"),
         ready_in       ("ready_in"),
+        is_forecast_in ("is_forecast_in"),
         output_path_   (output_csv),
         target_col_    (target_col),
         ts_            (timestep_seconds),
@@ -97,58 +99,36 @@ public:
     }
 
     void processing() override
-    {
-        const double pred  = prediction_in .read();
-        const double truth = ground_truth_in.read();
-        const double err   = abs_error_in  .read();
-        const bool   ready = ready_in      .read();
-        const double t     = get_time().to_seconds();
+{
+    const double pred   = prediction_in  .read();
+    const double truth  = ground_truth_in.read();
+    const double err    = abs_error_in   .read();
+    const bool   ready  = ready_in       .read();
+    const bool   is_fc  = is_forecast_in .read();    // NEW
+    const double t      = get_time().to_seconds();
 
-        const bool repeated = (truth == last_truth_ && pred == last_pred_);
+    const bool repeated = (truth == last_truth_ && pred == last_pred_);
+    const char* tick_type =
+        is_fc    ? "forecast" :        // NEW: ha priorità
+        !ready   ? "pre-data" :
+        repeated ? "repeated" : "ok";
 
-        const char* tick_type =
-            !ready   ? "pre-data" :
-            repeated ? "repeated" : "new";
+    // actual = vuoto durante il forecast (nessuna verità)
+    out_ << t << "," << total_ticks_ << "," << sample_idx_ << ","
+         << pred << ",";
+    if (is_fc || std::isnan(truth)) out_ << "";      // campo actual vuoto
+    else                            out_ << truth;
+    out_ << "," << err << "," << tick_type << "\n";
 
-        ++total_ticks_;
-
-        if (debug_verbose_)
-            print_tick(pred, truth, err, ready, tick_type, t);
-
-        // [V-SINK-2] Check write health periodically
-        if (out_.is_open())
-        {
-            out_ << std::fixed << std::setprecision(2)
-                 << t            << ","
-                 << total_ticks_ << ","
-                 << sample_idx_  << ","
-                 << pred         << ","
-                 << truth        << ","
-                 << err          << ","
-                 << tick_type    << "\n";
-
-            if (!out_.good() && !csv_error_reported_)
-            {
-                std::cerr << "[Sink] [V-SINK-2] ⚠ CSV write error at tick "
-                          << total_ticks_ << "\n";
-                csv_error_reported_ = true;
-            }
-        }
-
-        if (!ready || repeated) return;
-
-        // New valid sample — update metrics
+    // metriche SOLO sulla fase di test (ready, non forecast, verità valida)
+    if (ready && !is_fc && !std::isnan(truth)) {
+        metrics_.update(truth, pred);
         ++sample_idx_;
-        metrics_.update(pred, truth);
-
-        last_truth_ = truth;
-        last_pred_  = pred;
-
-        if (debug_every_ > 0)
-            metrics_.print_running(
-                static_cast<std::size_t>(debug_every_),
-                pred, truth, err, total_ticks_, t);
     }
+
+    last_truth_ = truth; last_pred_ = pred;
+    ++total_ticks_;
+}
 
     ~Sink_TDF() override
     {

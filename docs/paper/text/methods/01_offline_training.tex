@@ -1,0 +1,22 @@
+\subsection{Offline Training}
+\label{sec:offline_training}
+
+In the offline training mode, model fitting is performed entirely outside the SystemC-AMS simulation environment using the Python-based training pipeline, and the resulting model is subsequently imported into the C++ simulation layer via ONNX Runtime. This decoupling ensures that computationally expensive training does not interfere with simulation timing semantics, and that the same trained artifact can be evaluated reproducibly across multiple simulation runs.
+
+\subsubsection{Training Pipeline}
+
+The offline training pipeline is orchestrated by a central entry point which reads the same \texttt{config.json} used by the preprocessing stage and dispatches execution to the appropriate model backend based exclusively on the model type field. All backends conform to a shared abstract interface, mandating a uniform contract for training, inference, persistence, and instantiation. This design ensures that evaluation, visualization, and export stages operate identically regardless of the active backend. Integrating a new model therefore requires only the implementation of the interface and the declaration of a new configuration entry, with no modifications to any other pipeline component.
+
+\subsubsection{Sequence Construction and Normalization}
+
+Following preprocessing, the pipeline constructs fixed-length sliding windows over the feature matrix, converting the raw time series into a set of input–output pairs suitable for supervised learning. Each window captures a fixed number of consecutive timesteps as the model input, with the immediately following observation as the prediction target, establishing a one-step-ahead forecasting task. Window construction is driven entirely by the sequence length parameter in the configuration.
+
+The dataset is then partitioned chronologically — preserving temporal ordering — into training, validation, and test splits. A feature scaler is fitted exclusively on the training partition and applied uniformly to all splits, preventing any statistical leakage from future observations into the model fitting process. The scaler parameters are retained as exportable artifacts, ensuring that the same normalization is reproducible at inference time without any Python dependency in the simulation layer.
+
+\subsubsection{Export and Validation}
+
+Upon training completion, each backend exports the fitted model to ONNX format, providing a runtime-agnostic graph representation consumable by ONNX Runtime in C++ without any Python dependency at simulation time.
+
+A post-export validation step compares predictions from the native model against those produced by ONNX Runtime on a synthetic input batch, asserting numerical equivalence within a configurable tolerance. This guards against silent discrepancies introduced by the export toolchain before the artifact is handed off to the simulation layer.
+
+Alongside the model artifact, the exporter persists all normalizer parameters and a resolved feature name list as plain-text files. These are loaded by the C++ SystemC-AMS module at simulation startup, ensuring that the feature schema is self-describing and that normalization is reproduced identically at inference time independently of any hardcoded assumption in the simulation source.

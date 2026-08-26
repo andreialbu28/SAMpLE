@@ -1,0 +1,37 @@
+\section{Experimental Evaluation}
+\label{sec:results}
+
+We evaluate \textsc{SAMpLE} with respect to three directions:
+\begin{itemize}
+  \item[\textbf{Q1}] \textit{Fidelity:} does SystemC-AMS execution reproduce the numerical behaviour of Python models after ONNX export?
+  \item[\textbf{Q2}] \textit{Heterogeneity:} can structurally diverse ML models be executed through a unified \texttt{IMLModel} interface without modifying the SystemC netlist?
+  \item[\textbf{Q3}] \textit{Portability:} does the pipeline transfer across datasets within the same application domain without changes to the simulator source code?
+\end{itemize}
+
+The goal of the evaluation is not to optimise individual ML models, which can be tuned independently via the \texttt{config.json} file, but to rather assess the generality and interoperability of the proposed framework across heterogeneous model classes and datasets.
+
+\subsection{Experiments setup}
+We consider two datasets with distinct temporal characteristics. {UCI Appliances}~\cite{appliances_energy_prediction_374} contains 19,735 samples at 10-minute resolution and represents noisy, occupancy-driven residential energy consumption ranging from 10 to 1,080Wh. {Tetuan City}~\cite{power_consumption_of_tetouan_city_849} contains 52,416 samples at the same resolution and represents smooth, periodic urban electricity demand between 13.9 and 52.2kW. Both datasets are split chronologically to avoid temporal leakage. 
+
+For offline training, we supported ARX Ridge, which applies ridge-regularized least squares to ARX regressors to improve robustness under correlated inputs \cite{kibria2019ridge}, Random Forest, which performs nonlinear prediction through an ensemble of randomized decision trees \cite{dudek2022comprehensive}, and XGBoost, which uses regularized gradient-boosted decision trees for scalable and accurate regression \cite{chen2016xgboost}.
+
+All experiments run on an Intel Core i7-10700 with 16\,GB RAM under Ubuntu 22.04, and all artifacts (configurations, datasets, models, predictions, and metric reports) are released alongside the source code for exact reproducibility \cite{sample_tool}. 
+
+For each experiment, we report total wall-clock simulation time\footnote{Time: offline reports Python CPU training time; simulation fidelity reports TDF validation time; online reports wall-clock simulation time, including elaboration and scheduling.}, $R^2$, RMSE, and MAE, expressed in Wh for UCI, W for Tetuan. 
+
+\input{tables/experimental_results}
+
+\subsection{Results and Discussion}
+\label{subsec:fidelity}
+
+Tables~\ref{tab:offline-sim} and~\ref{tab:online} jointly answer the three research questions. 
+
+For the stateless offline models, \textsc{SAMpLE} reproduces Python predictions (\textbf{Q1)}. Across both datasets, $R^2$, RMSE, and MAE for ARX, XGB, and RF are virtually identical to the Python baseline, with the largest discrepancy being $\Delta R^2 = 0.003$ for XGB on the UCI dataset, within parity constraints. These results indicate that ONNX deployment preserves predictive fidelity with minimal overhead: all offline runs complete in under $1.5\text{s}$, even for ensemble models.
+
+
+The framework unifies structurally heterogeneous model families under a single SystemC-AMS netlist (\textbf{Q2)}. Three offline backends (linear autoregressive, gradient-boosted trees, and random forest) and eight online backends (adaptive filters, kernel methods, Gaussian processes, regime-switching HMMs, EKF-MLP, KRLS-ALD, Online-GBT, and Online-GP) execute within the same simulation structure, where model switching requires no manual code modification (\textbf{Q3)}. Offline models are selected via a single field in \texttt{config.json}, while online models are instantiated through a compile-time \texttt{IMLModel} dispatch. The same mechanism applies across datasets: transitioning from UCI to Tetuan required only swapping the input CSV and feature schema, with no changes to C++ code, SystemC modules, or build configuration.
+The differing predictive behavior across datasets reflects workload complexity rather than implementation error. On the smooth, periodic Tetuan signal, even linear ARX achieves $R^2 = 0.986$, with all offline models clustering closely. In contrast, on the highly non-stationary UCI occupancy trace, offline models degrade substantially to $R^2 \in [0.13, 0.28]$, as their fixed parameters cannot track regime shifts.
+
+This gap is bridged by adaptive online learners natively embedded in the same timed-dataflow execution model. On UCI, the best-performing online method (Hedge Ensemble) reaches $R^2 = 0.879$, more than a threefold improvement over the best offline baseline, due to per-sample adaptation to occupancy-driven dynamics. Other online methods (NLMS-ARX, EW-RLS-ARX, GHMM, Online-GP) occupy a $5$–$30$ percentage-point performance band, while KRLS-ALD and Online-GBT lag, reflecting differences in how well each algorithm matches non-stationary behavior under identical scheduling and metric conditions.
+
+On Tetuan, both offline and online approaches converge, with NLMS-ARX reaching $R^2 = 0.9961$ compared to $0.986$ for offline ARX. In this regime, accuracy differences are secondary to computational cost. NLMS-ARX completes inference in $48\text{ms}$ end-to-end with no external training stage, whereas the offline pipeline requires $0.6\text{s}$ of Python training plus $0.343\text{s}$ of simulation and ONNX export overhead. Across online methods, runtime spans three orders of magnitude, from $9\text{ms}$ (linear filters) to $3.6\text{s}$ (Online-GP on Tetuan), all measured directly within the virtual platform under TDF semantics. This provides the primary contribution of \textsc{SAMpLE}: a unified, in-situ benchmark enabling fair comparison of heterogeneous learning paradigms under identical execution and timing constraints.

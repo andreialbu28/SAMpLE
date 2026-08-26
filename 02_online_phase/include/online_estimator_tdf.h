@@ -58,12 +58,16 @@ public:
     sca_tdf::sca_in<rfsim::FeatureVector> features_in;
     sca_tdf::sca_in<double>               ground_truth_in;
     sca_tdf::sca_in<bool>                 valid_in;
+    sca_tdf::sca_in<bool>                 is_forecast_in;
+
 
     sca_tdf::sca_out<double> prediction_out;
     sca_tdf::sca_out<double> ground_truth_out;
     sca_tdf::sca_out<double> abs_error_out;
     sca_tdf::sca_out<bool>   ready_out;
+    sca_tdf::sca_out<bool>   is_forecast_out;
 
+    
     OnlineEstimatorTDF(sc_core::sc_module_name      name,
                        std::unique_ptr<Predictor>   predictor,
                        double                       timestep_seconds)
@@ -71,10 +75,12 @@ public:
         features_in     ("features_in"),
         ground_truth_in ("ground_truth_in"),
         valid_in        ("valid_in"),
+        is_forecast_in  ("is_forecast_in"),
         prediction_out  ("prediction_out"),
         ground_truth_out("ground_truth_out"),
         abs_error_out   ("abs_error_out"),
         ready_out       ("ready_out"),
+        is_forecast_out ("is_forecast_out"),
         predictor_(std::move(predictor)),
         ts_(timestep_seconds)
     {
@@ -93,50 +99,74 @@ public:
                   << ", timestep=" << ts_ << " s\n";
     }
 
-  void processing() override
+void processing() override
 {
     const rfsim::FeatureVector fv    = features_in    .read();
     const double               truth = ground_truth_in.read();
     const bool                 valid = valid_in       .read();
+    const bool                 is_fc = is_forecast_in .read();   // NEW
 
-    if (!valid) { /* replay */ return; }
+    if (!valid) {
+        prediction_out  .write(last_pred_);
+        ground_truth_out.write(last_truth_);
+        abs_error_out   .write(last_abs_err_);
+        ready_out       .write(false);
+        is_forecast_out .write(false);
+        return;
+    }
 
     for (std::size_t i = 0; i < rfsim::kNumFeatures; ++i)
         scratch_[i] = fv[i];
-
     predictor_->push(scratch_);
 
-    if (!predictor_->ready())
-    {
-        predictor_->update(truth);    // ← ADD THIS LINE: fills y_hist_ during warm-up
+    if (!predictor_->ready()) {
+        predictor_->update(truth);          // warm-up fix (riempie y_hist_)
         prediction_out  .write(0.0);
         ground_truth_out.write(truth);
         abs_error_out   .write(0.0);
         ready_out       .write(false);
+        is_forecast_out .write(false);
         ++ticks_warmup_;
         return;
     }
 
-    // predict() runs BEFORE update() — y_hist_[0] is still y(t-1) here
-    const double pred = predictor_->predict();
-    const double err  = std::abs(pred - truth);
+    const double pred = predictor_->predict();   // y_hist_[0] = y(t-1) qui
 
-    last_pred_    = pred;
-    last_truth_   = truth;
-    last_abs_err_ = err;
+    if (is_fc) {
+        last_pred_ = pred; last_truth_ = std::nan(""); last_abs_err_ = 0.0;
+        prediction_out  .write(pred);
+        ground_truth_out.write(std::nan(""));
+        abs_error_out   .write(0.0);
+        ready_out       .write(true);
+        is_forecast_out .write(true);
 
+        // ARX models: fill y_hist_ with the prediction so lag-based experts
+        // can look back into the forecast horizon on the next tick.
+        // Non-AR models: features alone drive the prediction; calling update()
+        // with a synthetic truth corrupts the learned weights → skip entirely.
+        if (predictor_->is_autoregressive())
+            predictor_->update(pred);
+
+        ++num_forecast_;
+        return;
+    }
+
+    // ── Test set: verità reale ───────────────────────────────────────────
+    const double err = std::abs(pred - truth);
+    last_pred_ = pred; last_truth_ = truth; last_abs_err_ = err;
     prediction_out  .write(pred);
     ground_truth_out.write(truth);
     abs_error_out   .write(err);
     ready_out       .write(true);
-
-    predictor_->update(truth);        // ← KEEP HERE: now pushes y(t) for next tick
+    is_forecast_out .write(false);
+    predictor_->update(truth);
     ++num_predicted_;
 }
 
     std::size_t      num_predicted() const { return num_predicted_; }
     std::size_t      ticks_warmup()  const { return ticks_warmup_;  }
     const Predictor* predictor()     const { return predictor_.get(); }
+    std::size_t num_forecast() const { return num_forecast_; }
 
 private:
     std::unique_ptr<Predictor> predictor_;
@@ -150,6 +180,7 @@ private:
 
     std::size_t num_predicted_ = 0;
     std::size_t ticks_warmup_  = 0;
+    std::size_t num_forecast_ = 0;
 };
 
 #endif // ONLINE_ESTIMATOR_TDF_H

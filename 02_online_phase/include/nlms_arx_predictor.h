@@ -56,6 +56,10 @@ public:
      * @param mu            NLMS step size in (0, 2); 0.5 is a safe default
      * @param norm_warmup   extra ticks to let the online normaliser settle
      */
+
+    bool is_autoregressive() const override { return true; }
+
+    
     NLMSARXPredictor(int    num_features,
                      int    na          = 4,
                      double mu          = 0.5,

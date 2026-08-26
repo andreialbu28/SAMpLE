@@ -70,6 +70,8 @@ public:
         for (std::size_t i = 0; i < dim_; ++i) P_[i * dim_ + i] = 1.0 / delta_;
     }
 
+    bool is_autoregressive() const override { return true; }
+    
     // ── IPredictor interface ───────────────────────────────────────────────
     void push(const std::vector<double>& raw) override
     {

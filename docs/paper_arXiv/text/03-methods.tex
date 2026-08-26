@@ -1,0 +1,179 @@
+\section{Methodology}
+\label{sec:methodology}
+
+This section presents the SAMpLE methodology, outlined in Figure \ref{fig:SAMpLE_architecture_overview}.
+Subsection~\ref{subsec:overview} introduces the architecture, that is detailed in the following Subsections B-D, while Subsection~\ref{subsubsec:standard} discusses current limitations and outlines a proposal for standardisation.
+SAMpLE is released open-source at \cite{sample_tool}.
+
+\subsection{Architecture Overview}
+\label{subsec:overview}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\linewidth]{images/FDL_2026_figures.pdf}
+    \vspace{-1cm}
+    \caption{Architecture overview of the SAMpLE framework.  The
+      workflow is driven by a dataset and a JSON-based configuration
+      file.  The preprocessing stage produces a standardised dataset
+      representation and normalisation parameters.  Two execution
+      modes are supported: offline training through ONNX-exported
+      models loaded via ONNX Runtime, and online training performed
+      directly inside the SystemC-AMS module.  During Timed Dataflow
+      (TDF) simulation, the selected backend performs inference at
+      each timestep, producing predictions and runtime evaluation
+      metrics (MAE, RMSE, $R^{2}$).}\vspace{-0.3cm}
+    \label{fig:SAMpLE_architecture_overview}
+\end{figure*}
+
+The objective of SAMpLE is to provide a unified SystemC-AMS framework
+for integrating ML models into the early design evaluation of virtual
+platforms, enabling reproducible and comparable ML-driven assessment
+across heterogeneous model families. As shown in
+Fig.~\ref{fig:SAMpLE_architecture_overview}, the workflow is driven by
+two inputs: a CSV dataset describing the system behaviour to be
+modelled and a JSON configuration file (\texttt{config.json}) that
+serves as the single source of truth for all subsequent stages.
+
+The process begins with dataset ingestion and preprocessing. Then, depending on the selected configuration, models are either trained offline in a Python environment and imported into the SystemC-AMS module via ONNX Runtime or trained directly within the framework during the 
+initialisation phase. In both cases the model is exposed to the simulation through a single \texttt{IMLModel} interface, so that the TDF scheduler interacts with every model family in an identical manner. This decoupling of \emph{simulation semantics} from \emph{inference execution} is the property that the rest of the methodology builds upon.
+
+\subsection{Data Preprocessing and Feature Analysis}
+\label{subsec:preprocessing}
+
+The preprocessing stage is implemented as a modular, configuration-driven pipeline that promotes reproducibility and portability across different simulation backends. All parameters, including file paths, feature schemas, and processing options, are specified in a centralized JSON configuration file, thereby eliminating hard-coded dependencies. The \texttt{config.json} exposes 18 keys across five sections (model, dataset, simulation, validation, debug), all optional with framework defaults.
+
+\texttt{dataset.csv} requires one row per timestep, a target column, and named feature columns (inline or via file), with no other structural constraints. The pipeline comprises four stages. First, \emph{data ingestion} loads the raw dataset and extracts timestep information. Second, \emph{data cleaning} removes missing or invalid entries. Third, \emph{feature engineering} derives temporal and aggregate features and applies cyclical encoding to periodic temporal attributes to preserve their inherent periodicity (e.g., hour-of-day or day-of-week). Cyclical encoding eliminates artificial discontinuities at period boundaries (e.g., between hours~23 and~0) by mapping each periodic feature to a two-dimensional representation:
+
+\begin{equation}
+    x_{\sin} = \sin\!\left(\frac{2\pi\, t}{T}\right) \quad
+    x_{\cos} = \cos\!\left(\frac{2\pi\, t}{T}\right)
+\end{equation}
+\noindent
+where $t$ is the raw feature value and $T$ is the period defined in
+the configuration file (e.g.\ $T{=}24$ for hourly, $T{=}7$ for
+weekly cycles).  This design ensures consistency across datasets
+without requiring source-code modifications.
+
+The fourth stage performs \emph{statistical analysis}, computing descriptive metrics such as the mean, standard deviation, minimum, and maximum values of each feature. These statistics are subsequently used both as auxiliary inputs for machine-learning workflows and as reference values during model evaluation. To support dataset inspection and validation, the framework also provides a visualization utility that generates plots of the raw data together with the computed statistical summaries.
+
+Finally, the processed dataset is serialized into \texttt{.csv} format and partitioned into training, validation, and test subsets using a seed-controlled, chronology-preserving procedure. The test partition is subsequently consumed during SystemC-AMS simulation to evaluate the predictive performance of the generated machine-learning models under execution conditions representative of the target system.
+
+
+\subsection{Training Phase}
+\label{subsec:training}
+
+
+SAMpLE supports two complementary training paradigms that share the same preprocessing pipeline and simulation interface, differing only  in when model fitting is performed: \emph{offline training} path, that allows the user to load  already existing models or to train the model with a user-defined pipeline (Section~\ref{subsubsec:offline}), and an \emph{online training} path, where all training is handled by SAMpLE, with few user-defined parameters Section~\ref{subsubsec:online}.
+
+
+\subsubsection{Online training}
+\label{subsubsec:online}
+
+In the online training path, model construction and parameter initialization are performed automatically at simulation start-up, eliminating the need for a separate training phase. The framework provides a set of predefined training strategies that can be selected through the configuration file, enabling rapid deployment of predictive models with minimal manual intervention. Although this
+approach may not achieve the accuracy attainable through extensive offline hyperparameter optimization, it significantly reduces model development effort and accelerates exploration of design alternatives.
+
+At the core of the online mechanism is a unified predictor
+abstraction, \texttt{IMLModel}, that separates feature ingestion,
+prediction, and adaptation logic. Each concrete predictor implements
+four functions:
+\begin{itemize}
+    \item \texttt{required\_window\_size()}: allows to set how
+  many past samples the model needs before its first valid output;
+    \item \texttt{predict(window)}: maps a fixed-size
+  sliding window of past feature vectors to one or more output
+  predictions;
+    \item \texttt{update(target)}: performs an incremental
+  parameter step against the most recent ground-truth observation;
+ \item \texttt{supports\_training()}: exposes at runtime
+  whether the model supports in-framework adaptation.
+\end{itemize}
+
+The current version of SAMpLE supports a number of ML model types, including adaptive linear estimators and nonlinear or regime-aware learning approaches, providing a broad basis for modelling time-varying dynamic systems. This set will be extended as part of future work. The type of model to be constructed, together with any parameters, can be set by the user in the initial configuration file. 
+
+The supported models include adaptive linear, ensemble-based, regime-switching, and nonlinear online learning approaches. NLMS-ARX and EW-RLS-ARX extend ARX models with recursive adaptation mechanisms, respectively based on normalized least-mean-squares and exponentially weighted recursive least squares \cite{nlms_arx,7402726}. The Hedge Ensemble dynamically combines multiple predictors through online weight updates \cite{arora2012multiplicative}, while GHMM-Regime captures latent operating regimes using Gaussian hidden Markov models \cite{wang2020regime}. Nonlinear adaptation is addressed by EKF-MLP, which trains multilayer perceptrons through extended Kalman filtering \cite{gaamouri2018denoising}, and by KRLS-ALD, which performs sparse kernel recursive least-squares regression using an approximate linear dependency criterion \cite{liu2022sparse}. Overall, these models provide complementary capabilities in terms of interpretability, adaptivity, nonlinear modelling power, and computational efficiency.
+
+\subsubsection{Offline training}
+\label{subsubsec:offline}
+
+In the offline training path, model fitting is performed outside the SAMpLE framework using arbitrary machine-learning workflows and toolchains. This approach supports two deployment scenarios: (i) training custom models using the preprocessed datasets generated by SAMpLE, and (ii) importing previously trained models without requiring execution of the preprocessing and training stages. As a result, existing machine-learning assets can be reused directly within the
+simulation environment.
+
+To support framework-independent deployment, SAMpLE adopts the Open Neural Network Exchange (ONNX) format as a common model representation. Models trained using external frameworks are exported to ONNX and wrapped to conform to the \texttt{IMLModel} interface (e.g., \texttt{required\_window\_size()} and \texttt{predict(window)}). The resulting ONNX model, together with the serialized normalization and scaling parameters, constitutes a self-contained deployment artifact.
+
+
+The ML model is loaded at simulation initialization time, and required two validation steps: 
+\begin{itemize}
+    \item a static input-shape check, verifying that the number
+of ONNX input nodes matches the configured feature-vector width; 
+\item a dry-run inference on a zero-padded vector confirming
+that the graph is callable and produces a finite output.
+\end{itemize}
+
+These guards ensure that the simulation-time environment faithfully
+replicates the Python training environment without embedding an
+interpreter or requiring inter-process communication.
+
+
+\subsection{Simulation Semantics}
+\label{subsec:simulation}
+
+From a semantic perspective, ML inference aligns naturally with the TDF execution model: given a fixed set of input features sampled at regular intervals, inference produces a deterministic output at each activation; a behavior that maps directly onto the causal, periodically-scheduled signal processing abstraction that TDF modules implement. This correspondence suggests that trained ML models can be represented as TDF processing blocks, without requiring auxiliary co-simulation layers or external execution infrastructures.
+
+SAMpLE leverages this correspondence by integrating ML model construction, deployment, and inference directly within the TDF execution flow. Unlike co-simulation approaches or manually translated implementations, the proposed framework introduces a unified abstraction layer that preserves the semantics of the underlying TDF model while supporting multiple machine-learning backends. This design ensures deterministic execution, reproducibility, and portability
+across simulation environments.
+
+Figure~\ref{fig:sca-ml-module} illustrates the structure of the proposed TDF primitive. Input features are received through the \texttt{features} port, while predictions are emitted through the \texttt{prediction} port. A dedicated \texttt{ready} signal indicates when sufficient historical samples have been accumulated to produce valid predictions. Two optional ports, \texttt{ground\_truth} and \texttt{valid}, support online evaluation and validation of model outputs during simulation.
+
+The proposed primitive fully complies with the standard TDF execution
+semantics and lifecycle:
+
+\paragraph{Simulation setup}
+The constructor allows to instantiate the module and loads the information contained in the input configuration file. The \texttt{set\_attribute} primitive extrapolates such information to set the module time step and the update rate of output ports. The \texttt{initialize} function instantiates an \texttt{IMLBackend} object with two different behaviors, depending on the type of training:
+\begin{itemize}
+    \item \emph{offline training}: loads the ML model trained offline via ONNX, sets up its parameters based on the initial configuration, and triggers the validity checks (in case of failure, simulation is stopped via \texttt{sc\_stop()});
+    
+    \item \emph{online training}: the chosen ML model is built starting from the initial configurations, the statistical information derived from the feature analysis, and the training set.
+\end{itemize}
+
+\paragraph{Simulation and inference}
+The \texttt{processing} function triggers one inference of the ML model (e.g., via invocation of the \texttt{predict} function) and updates the \texttt{prediction} port at any activation time step.
+Given that the model may require a window size to achieve warmup, the \texttt{ready} is set to true only after \texttt{required\_window\_size()} ticks, to notify that the generated value can now be used as valid data. The current implementation supports single-step-ahead prediction, although the abstraction can be extended to multi-step forecasting strategies in future work.
+
+\paragraph{Model test and validation} When the optional \texttt{ground\_truth} signal is asserted, the processing stage additionally evaluates prediction accuracy against reference values from the test set. Error statistics are accumulated throughout the simulation, and the \texttt{valid} output is asserted
+whenever a prediction violates the configured acceptance criteria. At
+simulation termination, the framework reports standard regression
+metrics, including coefficient of determination ($R^2$), Root Mean Squared Error (RMSE), and Mean Absolute Error (MAE).
+
+
+
+\paragraph{Backend interchangeability}
+The definition of a common \texttt{IMLModel} interface for both online and offline trained models and of a standard interface allows to make 
+e.g. an
+ONNX-exported Random Forest externally indistinguishable from one
+containing a native online predictor. %
+This interchangeability allows to compare different model
+families (e.g., classical estimators, tree ensembles, deep sequence
+models) on the same testbench with the same
+dataset split and metric code, without model-specific evaluation
+infrastructure. Additionally, the simulation-level cost of a new model
+(inference latency, memory footprint) is measured directly inside the
+virtual platform rather than in an isolated benchmark.
+
+\begin{figure}[!h]
+    \centering
+    \includegraphics[width=\linewidth]{images/FDL_2026_figures_ML_module.jpg}
+    \caption{Structure of the proposed SystemC-AMS primitive. It preserves the TDF lifecycle, features an instance of \texttt{IMLBackend} to load and handle the ML model, and features a fixed interface with mandatory inference ports and optional test ports.} 
+    \label{fig:sca-ml-module}
+\end{figure}
+
+\subsection{Toward a standardised SystemC-AMS primitive}
+\label{subsubsec:standard}
+
+
+The integration patterns established by SAMpLE suggest that the definition of a similar primitive in the SystemC-AMS standard would be beneficial.  ML surrogates are now routine components of production virtual platforms, yet the standard provides no mechanism to host them, and the only sample generation primitive remains the sinusoidal signal source \texttt{sca\:lsf::sca\_source}. On the other hand, the \texttt{IMLModel} contract (windowed input, fixed-size prediction output, optional ground-truth update, \texttt{ready} flag) has proved sufficient to integrate a number of heterogeneous models, from a compact NLMS-ARX to more complex ones. 
+Finally, the trade-off between ecosystem portability (ONNX) and per-tick
+adaptability (native C\texttt{++}) is structural; the dual-backend
+design will remain necessary regardless of how individual ML
+frameworks evolve.
+The proposal is intentionally conservative: it adds one module type with no additional impact on the language, and avoids tool-vendor
+lock-in by shipping two interchangeable reference backends.

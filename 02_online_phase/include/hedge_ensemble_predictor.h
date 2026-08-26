@@ -75,6 +75,9 @@ public:
         hour_cnt_(24, 0)
     {}
 
+    bool is_autoregressive() const override { return true; }
+
+    
     // ── IPredictor interface ───────────────────────────────────────────────
     void push(const std::vector<double>& raw) override
     {

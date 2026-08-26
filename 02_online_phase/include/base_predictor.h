@@ -77,6 +77,16 @@ struct IPredictor
      */
     virtual double last_prediction() const = 0;
 
+    /**
+     * @brief True for models that maintain an internal y(t) history buffer.
+     *
+     * Controls closed-loop feedback during the forecast horizon: autoregressive
+     * models need update(pred) to fill y_hist_ for the next step; non-AR models
+     * (pure feature → target maps) must NOT receive it or their weights corrupt.
+     */
+    virtual bool is_autoregressive() const { return false; }
+
+    
     // ------------------------------------------------------------------
     // Metadata
     // ------------------------------------------------------------------

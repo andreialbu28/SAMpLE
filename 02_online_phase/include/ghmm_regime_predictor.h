@@ -102,6 +102,9 @@ public:
         Acount_.assign(S_ * S_, 1.0);
     }
 
+    bool is_autoregressive() const override { return true; }
+
+    
     // ── IPredictor interface ───────────────────────────────────────────────
     void push(const std::vector<double>& raw) override
     {

@@ -1,0 +1,26 @@
+\section{Background and Related Works}
+\label{sec:background}
+
+\subsection{SystemC and SystemC-AMS}
+{SystemC} is a C++-based system-level modelling framework standardized under IEEE 1666 and widely adopted for the design and simulation of complex embedded and heterogeneous systems \cite{SystemC}. By extending standard C++ with HW-oriented abstractions, SystemC enables the unified modelling of HW and SW components within a common simulation environment.
+
+To support mixed-signal and cyber-physical systems, the {SystemC Analog/Mixed-Signal (SystemC-AMS)} extension introduces additional Models of Computation (MoCs) tailored to analogue and dataflow-oriented simulations \cite{SystemC_AMS}, and is suited for multi-domain virtual platform development \cite{Related_04, Related_05, Related_06}. Among the available MoCs, the TDF represents systems as interconnected processing blocks that periodically consume and produce samples according to statically scheduled execution semantics. Modules communicate through ports and operate at predefined rates and timesteps, enabling deterministic, causal, and computationally efficient simulation while preserving temporal behavior.
+
+
+\subsection{ONNX}
+
+Open Neural Network Exchange (ONNX) is an open standard for representing machine learning and deep learning models in a platform-independent format \cite{ONNX}. Originally introduced by Microsoft and Meta, ONNX is designed to improve interoperability among machine learning frameworks, compilers, and hardware accelerators. The format enables models trained in one framework (e.g., PyTorch \cite{PyTorch} or TensorFlow \cite{TensorFlow}) to be executed across different inference engines and hardware platforms without requiring substantial modifications.
+
+In this work, ONNX models are executed using the ONNX Runtime library \cite{onnxruntime}, which provides a high-performance inference engine with support for graph optimizations and multiple execution backends (e.g., CPU and hardware accelerators). This runtime layer serves as the bridge between the exported model graph and the SystemC-AMS simulation environment, enabling deterministic evaluation of machine learning inference within the TDF execution flow.
+
+
+\subsection{Related Work}
+\label{subsec: related-works}
+
+The integration of ML techniques into system-level design environments has received increasing attention due to the growing adoption of data-driven methodologies in embedded and cyber-physical systems \cite{Intro_03,Related_01}. ML models are increasingly employed to approximate computationally intensive behaviors, including power estimation, sensor modeling, fault prediction, adaptive control, workload characterization, and reduced-order system representations \cite{Related_02, Related_03}. As a consequence, virtual prototyping environments are progressively required to support the execution of heterogeneous ML workloads alongside traditional system-level simulation models.
+
+SystemC and SystemC-AMS are widely adopted for Electronic System-Level (ESL) design, virtual prototyping, and mixed hardware/software simulation \cite{Related_04, Related_05, Related_06}. Several methodologies have extended SystemC-based environments to support increasingly complex embedded workloads, including distributed simulation, heterogeneous system modeling, and transaction-level virtual platforms \cite{Related_07, Intro_04}. More recently, SystemC has also been employed to model and evaluate AI accelerators and deep-learning-oriented architectures during early design-space exploration \cite{Related_08, Related_09}.
+
+Despite these advances, current SystemC-based methodologies do not provide a standardized mechanism for integrating native ML models directly as native simulation components. Existing approaches typically rely on one of three strategies: first, export models as Functional Mock-up Units (FMUs) according to the Functional Mock-up Interface (FMI) standard, enabling their execution within heterogeneous co-simulation environments. In such setups, ML models and system-level components are instantiated as independent FMUs and orchestrated by a master algorithm, allowing joint simulation across different tools. However, while this improves interoperability, it still introduces non-negligible synchronization overhead \cite{Intro_06,Related_10,Related_11, FMI_reference}.  Second, trained models are frequently reimplemented manually in C++ to enable tight integration within the simulation kernel\cite{Related_08}. Third, application-specific interfaces are developed around particular ML libraries or accelerator frameworks \cite{Intro_08,Related_12}. Overall, although effective for specific use cases, these solutions generally reduce portability, increase maintenance complexity, and complicate reproducibility across simulation environments.
+
+
