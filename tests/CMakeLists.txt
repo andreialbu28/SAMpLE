@@ -1,0 +1,5 @@
+foreach(t core learners module)
+  add_executable(test_${t} test_${t}.cpp)
+  target_link_libraries(test_${t} PRIVATE SAMpLE::sample)
+  add_test(NAME ${t} COMMAND test_${t} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endforeach()

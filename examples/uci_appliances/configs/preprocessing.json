@@ -1,0 +1,172 @@
+{
+  "dataset_name": "UCI Appliances Energy",
+  "paths": {
+    "dataset": "../data/uci_appliances_energy.csv",
+    "output_dir": "../outputs/preprocessing"
+  },
+  "loader": {
+    "skip_rows": 1,
+    "has_header": false,
+    "column_names": [
+      "date",
+      "Appliances",
+      "lights",
+      "T1",
+      "RH_1",
+      "T2",
+      "RH_2",
+      "T3",
+      "RH_3",
+      "T4",
+      "RH_4",
+      "T5",
+      "RH_5",
+      "T6",
+      "RH_6",
+      "T7",
+      "RH_7",
+      "T8",
+      "RH_8",
+      "T9",
+      "RH_9",
+      "T_out",
+      "Press_mm_hg",
+      "RH_out",
+      "Windspeed",
+      "Visibility",
+      "Tdewpoint",
+      "rv1",
+      "rv2"
+    ],
+    "timestamp_formats": [
+      "%Y-%m-%d %H:%M:%S"
+    ],
+    "timestamp_column": "date"
+  },
+  "numeric_columns": [
+    "Appliances",
+    "lights",
+    "T1",
+    "RH_1",
+    "T2",
+    "RH_2",
+    "T3",
+    "RH_3",
+    "T4",
+    "RH_4",
+    "T5",
+    "RH_5",
+    "T6",
+    "RH_6",
+    "T7",
+    "RH_7",
+    "T8",
+    "RH_8",
+    "T9",
+    "RH_9",
+    "T_out",
+    "Press_mm_hg",
+    "RH_out",
+    "Windspeed",
+    "Visibility",
+    "Tdewpoint",
+    "rv1",
+    "rv2"
+  ],
+  "target_column": "Appliances",
+  "power_zones": [
+    "Appliances",
+    "lights"
+  ],
+  "environmental_columns": [
+    "T_out",
+    "RH_out",
+    "Windspeed",
+    "Visibility",
+    "Tdewpoint"
+  ],
+  "feature_engineering": {
+    "cyclical_features": {
+      "hour": {
+        "period": 24
+      },
+      "day_of_week": {
+        "period": 7
+      },
+      "month": {
+        "period": 12
+      },
+      "day_of_year": {
+        "period": 365
+      }
+    },
+    "weekend_threshold_dow": 5
+  },
+  "visualization": {
+    "time_series_sample": 500,
+    "figure_size": [
+      18,
+      12
+    ],
+    "dpi": 150,
+    "output_filename": "data_analysis.png"
+  },
+  "outputs": {
+    "cleaned_data_filename": "cleaned_data.csv",
+    "norm_params_filename": "normalization_params.csv",
+    "report_filename": "preprocessing_report.txt"
+  },
+  "insights": {
+    "peak_analysis_zone": "Appliances"
+  },
+  "training_contract": {
+    "required_columns": [
+      "timestamp",
+      "Appliances",
+      "lights",
+      "T1",
+      "RH_1",
+      "T2",
+      "RH_2",
+      "T3",
+      "RH_3",
+      "T4",
+      "RH_4",
+      "T5",
+      "RH_5",
+      "T6",
+      "RH_6",
+      "T7",
+      "RH_7",
+      "T8",
+      "RH_8",
+      "T9",
+      "RH_9",
+      "T_out",
+      "Press_mm_hg",
+      "RH_out",
+      "Windspeed",
+      "Visibility",
+      "Tdewpoint",
+      "rv1",
+      "rv2",
+      "hour",
+      "day_of_week",
+      "month",
+      "day_of_year",
+      "hour_sin",
+      "hour_cos",
+      "day_of_week_sin",
+      "day_of_week_cos",
+      "month_sin",
+      "month_cos",
+      "day_of_year_sin",
+      "day_of_year_cos",
+      "is_weekend",
+      "total_power"
+    ]
+  },
+  "split": {
+    "train_fraction": 0.8
+  }
+}

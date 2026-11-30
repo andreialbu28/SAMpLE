@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sample-ml"
+version = "1.0.0"
+description = "Python side of SAMpLE: preprocessing, reference training and ONNX deployment artefacts for ML models in SystemC-AMS"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Andrei Mihai Albu" }, { name = "Sara Vinco" }]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "matplotlib>=3.7",
+    "seaborn>=0.13",
+    "onnx>=1.15",
+]
+
+[project.optional-dependencies]
+# reference training workflow (sample_ml.training)
+train = [
+    "scikit-learn>=1.3",
+    "xgboost>=2.0",
+    "torch>=2.2",
+    "onnxruntime>=1.17",
+    "onnxscript>=0.1",
+    "skl2onnx>=1.16",
+    "onnxmltools>=1.12",
+    "tqdm>=4.66",
+]
+docs = ["mkdocs>=1.6", "mkdocs-material>=9.5"]
+
+[project.scripts]
+sample-ml = "sample_ml.cli:main"
+
+[project.urls]
+Repository = "https://github.com/andreialbu28/SAMpLE"
+
+[tool.setuptools.packages.find]
+where = ["python"]

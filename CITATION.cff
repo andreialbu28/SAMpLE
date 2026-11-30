@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use SAMpLE in your research, please cite the paper below."
+title: "SAMpLE"
+type: software
+license: MIT
+repository-code: "https://github.com/andreialbu28/SAMpLE"
+authors:
+  - family-names: Albu
+    given-names: Andrei Mihai
+    affiliation: Politecnico di Torino
+  - family-names: Vinco
+    given-names: Sara
+    affiliation: Politecnico di Torino
+preferred-citation:
+  type: article
+  title: "SAMpLE: A SystemC-AMS Machine LEarning-based Framework for Virtual Prototyping"
+  authors:
+    - family-names: Albu
+      given-names: Andrei Mihai
+    - family-names: Vinco
+      given-names: Sara
+  year: 2026
+  # TODO: add the arXiv identifier / DOI once available, e.g.
+  # identifiers:
+  #   - type: other
+  #     value: "arXiv:XXXX.XXXXX"

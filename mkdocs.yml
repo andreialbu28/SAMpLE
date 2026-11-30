@@ -1,16 +1,79 @@
-site_name: FDL2026 Documentation
+site_name: "SAMpLE"
+site_description: "SAMpLE — a header-only library to run machine-learning models as SystemC-AMS TDF modules"
+site_author: "Andrei Mihai Albu, Sara Vinco — Politecnico di Torino"
+repo_url: https://github.com/andreialbu28/SAMpLE
+repo_name: andreialbu28/SAMpLE
+edit_uri: ""
 
-site_url: https://FDL2026_submission_documentation.org/docs
 theme:
   name: material
-
   palette:
-    - scheme: default 
-      toggle:
-        icon: material/weather-night
-        name: Switch to dark mode
-
     - scheme: slate
+      primary: teal
+      accent: cyan
       toggle:
-        icon: material/weather-sunny
+        icon: material/brightness-4
         name: Switch to light mode
+    - scheme: default
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  font:
+    text: Inter
+    code: JetBrains Mono
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.indexes
+    - toc.integrate
+    - search.highlight
+    - search.suggest
+    - content.code.annotate
+    - content.code.copy
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Architecture: architecture.md
+  - C++ library: cpp-library.md
+  - Configuration: configuration.md
+  - Backends:
+    - Online: backends/online.md
+    - ONNX: backends/onnx.md
+  - Python package: python.md
+  - Examples: examples.md
+  - Extending: extending.md
+  - Known limitations: limitations.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/andreialbu28/SAMpLE

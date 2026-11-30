@@ -1,0 +1,82 @@
+{
+  "paths": {
+    "dataset": "../../outputs/preprocessing/cleaned_data.csv",
+    "output_dir": "../../outputs/models/xgb"
+  },
+  "data": {
+    "target_column": "zone1_power",
+    "exclude_columns": [
+      "zone2_power",
+      "zone3_power",
+      "total_power",
+      "hour",
+      "day_of_week",
+      "month",
+      "day_of_year",
+      "day_of_year_sin",
+      "day_of_year_cos",
+      "day_of_week_sin",
+      "day_of_week_cos"
+    ],
+    "_note_exclude": "day_of_week_sin/cos excluded because auto_cyclical regenerates them as dayofweek_sin/cos \u2014 avoids duplicates. zone2/3 excluded to prevent leakage.",
+    "auto_cyclical": [
+      {
+        "accessor": "hour",
+        "period": 24
+      },
+      {
+        "accessor": "dayofweek",
+        "period": 7
+      },
+      {
+        "accessor": "month",
+        "period": 12
+      }
+    ],
+    "add_is_weekend": true,
+    "lag_target_steps": [
+      1,
+      2,
+      3,
+      6,
+      12,
+      36
+    ],
+    "rf_flatten_window": true,
+    "sequence_length": 12,
+    "test_size": 0.15,
+    "val_size": 0.15
+  },
+  "model": {
+    "type": "xgb",
+    "_note_estimators": "Upper bound \u2014 early stopping (patience=50 rounds) will stop earlier.",
+    "n_estimators": 1000,
+    "_note_depth": "XGBoost canonical default. Deeper trees + boosting = overfitting.",
+    "max_depth": 6,
+    "_note_lr": "Slow LR + many trees generalises better than fast LR + few trees.",
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "min_child_weight": 10,
+    "early_stopping_rounds": 50,
+    "reg_alpha": 0.0,
+    "reg_lambda": 1.0,
+    "tree_method": "hist",
+    "random_state": 42,
+    "xgb_exclude_cols": []
+  },
+  "training": {
+    "batch_size": 256
+  },
+  "outputs": {
+    "best_model_filename": "best_model.pt",
+    "final_model_filename": "final_model.pt",
+    "norm_features_mean": "norm_features_mean.txt",
+    "norm_features_std": "norm_features_std.txt",
+    "norm_target_params": "norm_target_params.txt",
+    "training_log_filename": "training_log.csv",
+    "report_filename": "training_report.txt",
+    "loss_plot_filename": "loss_curve.png",
+    "prediction_plot_filename": "predictions.png"
+  }
+}

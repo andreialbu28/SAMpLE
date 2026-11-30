@@ -1,0 +1,39 @@
+{
+  "model": {
+    "backend": "online",
+    "type": "ewrls_arx",
+    "params": {
+      "eta": 0.8
+    }
+  },
+  "dataset": {
+    "csv_path": "../../outputs/preprocessing/test_set.csv",
+    "target_col": "zone1_power",
+    "feature_names": [
+      "temp_outdoor",
+      "humidity",
+      "wind_speed",
+      "solar_rad",
+      "rainfall",
+      "hour_sin",
+      "hour_cos",
+      "day_of_week_sin",
+      "day_of_week_cos",
+      "month_sin",
+      "month_cos"
+    ]
+  },
+  "simulation": {
+    "period_sec": 600.0,
+    "output_csv": "../../outputs/simulation/online.csv",
+    "forecast": {
+      "horizon_steps": 5000,
+      "mode": "seasonal_replay"
+    }
+  },
+  "validation": {},
+  "debug": {
+    "every_n_samples": 0,
+    "verbose": false
+  }
+}

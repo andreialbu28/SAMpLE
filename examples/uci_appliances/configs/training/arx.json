@@ -1,0 +1,76 @@
+{
+  "paths": {
+    "dataset": "../../outputs/preprocessing/cleaned_data.csv",
+    "output_dir": "../../outputs/models/arx"
+  },
+  "data": {
+    "target_column": "Appliances",
+    "exclude_columns": [
+      "lights",
+      "total_power",
+      "rv1",
+      "rv2",
+      "hour",
+      "day_of_week",
+      "month",
+      "day_of_year",
+      "day_of_year_sin",
+      "day_of_year_cos",
+      "day_of_week_sin",
+      "day_of_week_cos",
+      "hour_sin",
+      "hour_cos",
+      "month_sin",
+      "month_cos",
+      "is_weekend"
+    ],
+    "auto_cyclical": [
+      {
+        "accessor": "hour",
+        "period": 24
+      },
+      {
+        "accessor": "dayofweek",
+        "period": 7
+      },
+      {
+        "accessor": "month",
+        "period": 12
+      }
+    ],
+    "add_is_weekend": true,
+    "lag_target_steps": [
+      1,
+      2,
+      3,
+      6,
+      12,
+      36
+    ],
+    "rf_flatten_window": true,
+    "sequence_length": 12,
+    "test_size": 0.15,
+    "val_size": 0.15
+  },
+  "model": {
+    "type": "arx",
+    "ar_order": 12,
+    "alpha": 1.0,
+    "fit_intercept": true,
+    "arx_exclude_cols": []
+  },
+  "training": {
+    "batch_size": 256
+  },
+  "outputs": {
+    "best_model_filename": "best_model.pt",
+    "final_model_filename": "final_model.pt",
+    "norm_features_mean": "norm_features_mean.txt",
+    "norm_features_std": "norm_features_std.txt",
+    "norm_target_params": "norm_target_params.txt",
+    "training_log_filename": "training_log.csv",
+    "report_filename": "training_report.txt",
+    "loss_plot_filename": "loss_curve.png",
+    "prediction_plot_filename": "predictions.png"
+  }
+}

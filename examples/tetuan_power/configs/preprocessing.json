@@ -1,0 +1,85 @@
+{
+  "dataset_name": "Tetuan City Power",
+  "paths": {
+    "dataset": "../data/tetuan_power_consumption.csv",
+    "output_dir": "../outputs/preprocessing"
+  },
+  "loader": {
+    "skip_rows": 1,
+    "has_header": false,
+    "column_names": [
+      "timestamp",
+      "temp_outdoor",
+      "humidity",
+      "wind_speed",
+      "solar_rad",
+      "rainfall",
+      "zone1_power",
+      "zone2_power",
+      "zone3_power"
+    ],
+    "timestamp_formats": [
+      "%m/%d/%Y %H:%M",
+      "%d/%m/%Y %H:%M"
+    ]
+  },
+  "numeric_columns": [
+    "temp_outdoor",
+    "humidity",
+    "wind_speed",
+    "solar_rad",
+    "rainfall",
+    "zone1_power",
+    "zone2_power",
+    "zone3_power"
+  ],
+  "power_zones": [
+    "zone1_power",
+    "zone2_power",
+    "zone3_power"
+  ],
+  "environmental_columns": [
+    "temp_outdoor",
+    "humidity",
+    "wind_speed",
+    "solar_rad",
+    "rainfall"
+  ],
+  "feature_engineering": {
+    "cyclical_features": {
+      "hour": {
+        "period": 24
+      },
+      "day_of_week": {
+        "period": 7
+      },
+      "month": {
+        "period": 12
+      },
+      "day_of_year": {
+        "period": 365
+      }
+    },
+    "weekend_threshold_dow": 5
+  },
+  "visualization": {
+    "time_series_sample": 500,
+    "figure_size": [
+      18,
+      12
+    ],
+    "dpi": 150,
+    "output_filename": "data_analysis.png"
+  },
+  "outputs": {
+    "cleaned_data_filename": "cleaned_data.csv",
+    "norm_params_filename": "normalization_params.csv",
+    "report_filename": "preprocessing_report.txt"
+  },
+  "insights": {
+    "peak_analysis_zone": "zone1_power"
+  },
+  "split": {
+    "train_fraction": 0.8
+  }
+}

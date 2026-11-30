@@ -1,0 +1,18 @@
+# Exact versions the case studies were validated with (Python 3.10).
+# For normal use `pip install -e ".[train]"` is enough; this file pins
+# everything for a bit-for-bit reproduction of the published numbers.
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+matplotlib==3.10.9
+seaborn==0.13.2
+tqdm==4.67.3
+torch==2.11.0
+scikit-learn==1.7.2
+xgboost==3.2.0
+onnx==1.21.0
+onnxruntime==1.23.2
+onnxscript==0.7.0
+skl2onnx==1.20.0
+onnxmltools==1.16.0
+-e .

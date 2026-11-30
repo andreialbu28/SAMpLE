@@ -1,0 +1,13 @@
+@PACKAGE_INIT@
+
+# Find modules for SystemC / SystemC-AMS / ONNX Runtime are installed with SAMpLE.
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
+include(CMakeFindDependencyMacro)
+find_dependency(SystemCAMS)
+set(SAMPLE_WITH_ONNX @SAMPLE_WITH_ONNX@)
+if(SAMPLE_WITH_ONNX)
+  find_dependency(ONNXRuntime)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/SAMpLETargets.cmake")
+check_required_components(SAMpLE)

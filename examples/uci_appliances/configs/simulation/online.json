@@ -1,0 +1,37 @@
+{
+  "model": {
+    "backend": "online",
+    "type": "ewrls_arx",
+    "params": {
+      "eta": 1.0
+    }
+  },
+  "dataset": {
+    "csv_path": "../../outputs/preprocessing/test_set.csv",
+    "target_col": "Appliances",
+    "feature_names": [
+      "T_out",
+      "RH_out",
+      "Windspeed",
+      "Visibility",
+      "Tdewpoint",
+      "Press_mm_hg",
+      "hour_sin",
+      "hour_cos",
+      "day_of_week_sin",
+      "day_of_week_cos",
+      "month_sin",
+      "month_cos",
+      "is_weekend"
+    ]
+  },
+  "simulation": {
+    "period_sec": 600.0,
+    "output_csv": "../../outputs/simulation/online.csv"
+  },
+  "validation": {},
+  "debug": {
+    "every_n_samples": 0,
+    "verbose": false
+  }
+}
