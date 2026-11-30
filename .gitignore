@@ -21,3 +21,6 @@ __pycache__/
 *.pyc
 *.pyo
 .env
+
+# Build 
+build/
